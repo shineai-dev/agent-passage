@@ -1,0 +1,55 @@
+{
+  "name": "agent-passage",
+  "version": "0.2.0",
+  "description": "TypeScript SDK for persistent AI conversations across local agents and model APIs, with MCP tools and context management.",
+  "license": "Apache-2.0",
+  "author": "shineai-dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shineai-dev/agent-passage.git"
+  },
+  "homepage": "https://github.com/shineai-dev/agent-passage#readme",
+  "bugs": {
+    "url": "https://github.com/shineai-dev/agent-passage/issues"
+  },
+  "keywords": ["agent", "acp", "mcp", "llm", "typescript", "session", "context-management"],
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "CHANGELOG.md",
+    "docs/verification.md"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "test": "vitest run --maxWorkers=4 --testTimeout=15000",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.json",
+    "verify": "npm run typecheck && npm test && npm run build && npm run check:pack",
+    "check:pack": "node scripts/check-pack.mjs"
+  },
+  "devDependencies": {
+    "@types/html-to-text": "^9.0.4",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@earendil-works/pi-ai": "1.8.0",
+    "ajv": "8.20.0",
+    "html-to-text": "^10.0.1",
+    "ipaddr.js": "^2.5.0",
+    "re2js": "^2.11.0"
+  }
+}

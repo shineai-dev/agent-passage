@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+.superpowers/
+*.tsbuildinfo
+*.sqlite
+*.sqlite-*
+*.tgz
+*.log
+.env
+.env.*
+!.env.example
+.npmrc
+release/
