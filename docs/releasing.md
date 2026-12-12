@@ -1,6 +1,6 @@
 # 版本管理与 GitHub 发布
 
-版本号以 `package.json` 为准。仓库通过 [GitHub Actions](https://github.com/shineai-dev/agent-passage/actions/workflows/ci.yml) 验证源码。推送版本标签后生成 **GitHub Release 草稿**，由维护者核对后决定是否公开发布。`private: true` 保留，工作流不执行 npm 发布，也不使用 npm 发布凭据。
+版本号以 `package.json` 为准。仓库通过 [GitHub Actions](https://github.com/shineai-dev/agent-passage/actions/workflows/ci.yml) 验证源码。推送版本标签后生成 **GitHub Release 草稿**，由维护者核对后决定是否公开发布。npm 由维护者手动发布。工作流不执行 npm 发布，也不使用 npm 发布凭据。
 
 ## 一次性检查
 
@@ -60,3 +60,27 @@ npm install "./$file"
 ```
 
 若标签流程失败，先看失败的矩阵任务和检查日志。已有同名草稿时先核对草稿及附件，避免重复创建。若发布后发现问题，保留原标签和发布记录，修复后使用新版本。
+
+## 手动发布 npm
+
+确认版本尚未发布，在干净的目标提交运行以下命令。公开包中的文件可被任何人下载，即使源码仓库为私有。
+
+~~~powershell
+$registry = 'https://registry.npmjs.org/'
+$version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+$file = "./release/agent-passage-$version.tgz"
+npm whoami --registry=$registry
+if ($LASTEXITCODE -ne 0) { throw "请先登录 npm" }
+npm run verify
+if ($LASTEXITCODE -ne 0) { throw "验证失败" }
+npm publish $file --access public --tag latest --registry=$registry --dry-run
+~~~
+
+核对账号、版本、文件清单和目标标签后，发布刚检查的同一个文件。按 npm 提示在浏览器完成二次验证。
+
+~~~powershell
+npm publish $file --access public --tag latest --registry=$registry
+npm view "agent-passage@$version" dist.integrity dist-tags --registry=$registry --prefer-online
+~~~
+
+在空目录安装该版本并运行 README 无密钥示例。请求超时先查询注册表，已发布版本不能覆盖，修复时升版。

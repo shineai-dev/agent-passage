@@ -1,8 +1,7 @@
 # AgentPassage
 
-[![CI](https://github.com/shineai-dev/agent-passage/actions/workflows/ci.yml/badge.svg)](https://github.com/shineai-dev/agent-passage/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-[更新记录](CHANGELOG.md) · [GitHub Releases](https://github.com/shineai-dev/agent-passage/releases) · [问题反馈](https://github.com/shineai-dev/agent-passage/issues)
+[![npm](https://img.shields.io/npm/v/agent-passage)](https://www.npmjs.com/package/agent-passage)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://www.apache.org/licenses/LICENSE-2.0)
 
 一个嵌入 Node.js 应用的 TypeScript ESM SDK。应用每轮只传一条消息。AgentPassage 保存业务历史，按需恢复或重建底层会话，处理工具调用、取消、上下文压缩和后端切换。
 
@@ -19,7 +18,11 @@
 
 需要 Node.js 22.19 或更高版本，使用 ESM（`.mjs` 或项目配置 `"type": "module"`）。本包依赖 Node 文件系统、子进程和 `node:sqlite`，放在服务端、CLI 或桌面应用主进程使用。前端通过自己的服务调用。没有额外的常驻 HTTP 服务。
 
-**已有安装包**时，在消费项目执行 `npm install ./agent-passage-0.2.0.tgz`，按实际文件位置替换路径。当前采用 tgz 分发，未发布到 npm。可从已发布的 GitHub Release 下载附件，或从源码构建。
+~~~sh
+npm install agent-passage
+~~~
+
+已有安装包时，也可以执行 `npm install ./agent-passage-0.2.0.tgz`，按实际文件位置替换路径。
 
 **从源码构建**时，在 SDK 仓库根目录运行下列 PowerShell 命令。继续在同一窗口切换到应用目录执行 `npm install "$packagePath"`。安装包包含运行代码、声明文件、stdio 桥和文档。
 

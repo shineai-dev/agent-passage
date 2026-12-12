@@ -1,9 +1,10 @@
 # 更新记录
 
-版本号与 `package.json` 对应。以下为源码及本地安装包的变更历史，公开可用的附件以 [GitHub Releases](https://github.com/shineai-dev/agent-passage/releases) 为准。
+版本号与 `package.json` 对应。公开版本见 [npm](https://www.npmjs.com/package/agent-passage?activeTab=versions)。
 
 ## 0.2.0
 
+- 首个 npm 发行版，支持 `npm install agent-passage`。
 - Pi 直连增加文件编辑、目录管理、Glob 文件查找、正则内容搜索和按行范围读取。保留旧的 `search_files.query` 与 `read_file.offset/limit`。
 - 增加公网网页抓取和静态正文提取，限制大小、时长、重定向和目标地址。
 - 新增按供应商和协议映射的 `webSearch` 配置，默认关闭。搜索由供应商执行。
