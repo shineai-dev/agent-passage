@@ -1,6 +1,6 @@
 import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -674,26 +674,31 @@ describe("acpContract", () => {
     const directory = await temporaryWorkspace();
     const shimDirectory = join(directory, "CodeBuddy Program");
     const codeBuddyScript = join(shimDirectory, "bin", "codebuddy");
+    // Simulate Windows PATH lookup without requiring the host Node to be named node.exe.
+    const nodeDirectory = join(directory, "Node Runtime");
+    const nodeExecutable = join(nodeDirectory, "node.exe");
+    await mkdir(nodeDirectory);
+    await writeFile(nodeExecutable, "");
     await mkdir(join(shimDirectory, "bin"), { recursive: true });
     await writeFile(codeBuddyScript, "");
     await writeFile(
       join(shimDirectory, "codebuddy.cmd"),
       [
         "@echo off",
-        '"%~dp0\\node.exe" "%~dp0\\bin\\codebuddy" --acp %*',
+        `"%~dp0\\node.exe" "%~dp0\\${join("bin", "codebuddy")}" --acp %*`,
       ].join("\r\n"),
     );
 
     await expect(
       resolveCodeBuddyCommand({
         env: {
-          PATH: [shimDirectory, dirname(process.execPath)].join(";"),
+          PATH: [shimDirectory, nodeDirectory].join(";"),
         },
         platform: "win32",
       }),
     ).resolves.toEqual({
       args: [codeBuddyScript, "--acp"],
-      executable: process.execPath,
+      executable: nodeExecutable,
     });
 
     const localAppData = join(directory, "local app data");
