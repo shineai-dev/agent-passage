@@ -49,7 +49,7 @@ try {
 
 ## 安装说明
 
-本页介绍 0.3.0 的接口。请用 `npm ls agent-passage` 确认版本。使用本地安装包时可执行 `npm install ./agent-passage-0.3.0.tgz`。
+本页介绍 0.3.1 的接口。请用 `npm ls agent-passage` 确认版本。使用本地安装包时可执行 `npm install ./agent-passage-0.3.1.tgz`。
 
 **从源码构建**时，在 SDK 仓库根目录运行下列 PowerShell 命令。继续在同一窗口切换到应用目录执行 `npm install "$packagePath"`。安装包包含运行代码、声明文件、stdio 桥和文档。
 

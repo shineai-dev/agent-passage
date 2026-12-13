@@ -2,6 +2,11 @@
 
 版本号与 `package.json` 对应。公开版本见 [npm](https://www.npmjs.com/package/agent-passage?activeTab=versions)。
 
+## 0.3.1
+
+- English is now the default for README and AGENTS. The npm package includes both the English and Simplified Chinese READMEs. The SDK API is unchanged.
+- README 和 AGENTS 默认使用英文，保留简体中文版及双向链接。npm 安装包包含两种语言的 README，安装测试会分别运行离线示例。SDK 接口保持不变。
+
 ## 0.3.0
 
 - 迁移时为每个 `createAgentPassage` 调用添加必填的 `directory`，例如 `"~/.interview-demo"`。业务数据库仍使用原来的 `store` 路径。新版不迁移旧的原生会话。

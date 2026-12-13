@@ -57,7 +57,7 @@ git push origin "refs/tags/$tag"
 将两个附件下载到同一目录，在 PowerShell 中检查摘要是否相符，再安装本地包。
 
 ```powershell
-$file = 'agent-passage-0.3.0.tgz'
+$file = 'agent-passage-0.3.1.tgz'
 $expected = ((Get-Content "$file.sha256" -Raw) -split '\s+')[0]
 if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $expected) { throw "SHA-256 不匹配" }
 npm install "./$file"

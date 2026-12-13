@@ -53,7 +53,7 @@ try {
 
 ## Installation notes
 
-This guide covers the 0.3.0 API. Check your installed version with `npm ls agent-passage`. The package uses the Node.js filesystem, child processes, and `node:sqlite`. Run it in a server, CLI, or desktop main process. Browser applications should call their own backend.
+This guide covers the 0.3.1 API. Check your installed version with `npm ls agent-passage`. The package uses the Node.js filesystem, child processes, and `node:sqlite`. Run it in a server, CLI, or desktop main process. Browser applications should call their own backend.
 
 Import only from `"agent-passage"`. If you bundle your app, keep the SDK external so a child process can load `dist/mcp/stdio.js` from disk.
 
