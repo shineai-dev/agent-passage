@@ -36,6 +36,17 @@ it("installedConsumer", async () => {
       ["install", "--prefer-offline", "--no-audit", "--no-fund", tar],
       consumer,
     );
+    for (const [file, translation] of [
+      ["README.md", "README.zh-CN.md"],
+      ["README.zh-CN.md", "README.md"],
+    ] as const) {
+      const readme = await readFile(join(consumer, "node_modules", "agent-passage", file), "utf8");
+      expect(readme).toContain(`](${translation})`);
+      const demo = readme.match(/```js\r?\n([\s\S]*?)```/)?.[1];
+      if (!demo?.includes('kind: "echo"')) throw new Error(`Missing offline demo in ${file}`);
+      await writeFile(join(consumer, "demo.mjs"), demo);
+      await run(process.execPath, ["demo.mjs"], { cwd: consumer, timeout: 30000 });
+    }
     await writeFile(join(consumer, "probe.mjs"), probe);
     await run(process.execPath, ["probe.mjs"], {
       cwd: consumer,
