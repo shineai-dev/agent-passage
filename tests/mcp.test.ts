@@ -101,7 +101,7 @@ it("recovers a lost MCP receipt through the SDK journal without repeating the ap
     directory: ".passage-test",
     store: database,
     connections: [{ id: "test", kind: "receipt-client" }],
-    operations: { key: () => "application-operation-42" },
+    operations: { key: () => "op-42" },
     tools: { project: [{
       ...definition,
       async execute() {
@@ -164,7 +164,7 @@ it("recovers a lost MCP receipt through the SDK journal without repeating the ap
       const handle = await reopened.openSession({ id: "s", connection: "p" });
       const { toolExecutions } = await handle.debug.inspect();
       expect(toolExecutions).toHaveLength(1);
-      expect(toolExecutions[0]).toMatchObject({ key: "application-operation-42", status: "completed", result: "recorded" });
+      expect(toolExecutions[0]).toMatchObject({ key: "op-42", status: "completed", result: "recorded" });
     } finally { await reopened.close(); }
     expect(await readFile(file, "utf8")).toBe("operation\n");
   } finally {

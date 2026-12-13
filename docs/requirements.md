@@ -2,13 +2,13 @@
 
 2026-12-03 · 待项目发起人审阅
 
-AgentPassage（仓库名 `agent-passage`）是供其他服务嵌入使用的 Agent 会话 SDK。LearnAll 和 InterviewAll 是最初的两个使用方。一个小应用应当能够打开会话、发送普通消息、让 Agent 使用工具完成任务，并在应用重启或切换 Agent 后继续对话。接入使用调用方有权使用的自定义模型 API 或 Agent 接口，遵循相应服务允许的使用方式和授权范围。
+AgentPassage（仓库名 `agent-passage`）是供其他服务嵌入使用的 Agent 会话 SDK。示例场景包括资料研读和模拟面试。一个小应用应当能够打开会话、发送普通消息、让 Agent 使用工具完成任务，并在应用重启或切换 Agent 后继续对话。接入使用调用方有权使用的自定义模型 API 或 Agent 接口，遵循相应服务允许的使用方式和授权范围。
 
 ## 1. 从应用开发者的角度使用
 
 应用配置连接、工作目录和可授予的权限，以稳定的本地 `sessionId` 打开或恢复会话。每次调用只提交本轮消息。SDK 从自己的会话存储取历史，负责与底层连接交互、流式返回结果和处理工具调用。应用可以订阅进度、停止当前调用，也可以注册自己才懂的业务工具。
 
-例如，InterviewAll 指定简历目录后，就能让 Agent 阅读简历、围绕候选人的经历出题。只有“按面试 ID 查询评分”这类工具需要 InterviewAll 提供。面试报告由应用决定何时正式保存。以下方法名用于说明调用方式。
+例如，面试应用 指定简历目录后，就能让 Agent 阅读简历、围绕候选人的经历出题。只有“按面试 ID 查询评分”这类工具需要 业务方 提供。面试报告由应用决定何时正式保存。以下方法名用于说明调用方式。
 
 ```ts
 const session = await sdk.openSession({
@@ -24,7 +24,7 @@ const answer = await session.send("阅读简历，针对项目经历提出三道
 
 **直连模型 API 的技术选型（已确认）。** AgentPassage 直接使用 Pi 的模型 SDK `@earendil-works/pi-ai` 对接供应商 API，包括按受支持协议配置的自定义端点。由 Pi 处理供应商请求格式、流式响应和原生工具调用事件。AgentPassage 负责选取本轮有效上下文，校验并执行已授权的内置工具或项目工具，再通过 Pi 把结果返回模型，继续当前轮次。应用仍然只需向 AgentPassage 提交本轮消息。DeepSeek Harness 的多供应商适配器 `@deepseek-ai/dsh-llm-pi-ai` 也直接依赖这个包，可参考其自定义端点配置。[Pi AI SDK](https://github.com/earendil-works/pi/tree/main/packages/ai) · [DeepSeek Harness 适配器](https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/llm/llm-pi-ai)
 
-这是从现有模块拆出来时最主要的改造。LearnAll 的本地 Agent 工具路径把工具定义写入提示词，要求 Agent 在正文中返回包含 `tool_calls` 的 JSON，再由调用方解析执行。新 SDK 应让工具调用通过正式的工具接口传递。业务仍可要求模型返回 JSON 报告；报告中即使出现 `tool_calls` 字段，也只按业务数据处理。[现有本地 Agent 工具路径](../../learnall/packages/ai/src/agent-tools.ts)
+工具定义通过协议交付。SDK 不要求 Agent 在正文中构造工具 JSON，也不解析正文来执行工具。业务可以要求模型返回 JSON 报告，即使其中含有 `tool_calls` 字段，也只按业务数据处理。
 
 | 能力 | ACP Agent | 自定义模型 API |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ const answer = await session.send("阅读简历，针对项目经历提出三道
 
 两类工具均支持 SDK 初始化和 session 追加。内置工具列表允许应用扩展，供直连 API 使用；项目工具同时供 API 和 Agent 使用。SDK 配置的工具可由所属项目的会话复用，session 追加的工具仅对该本地会话生效。每轮分别合并同一类别下的两层注册，再按后端和授权范围提供工具。例如，为面试 A 追加“查询本轮评分”，面试 B 的 API 请求与 MCP 工具目录都不应出现它。
 
-应用可以把处理函数留在自己的进程中，以便使用现有数据库连接和身份上下文。通用 ACP 适配器优先使用会话的 `mcpServers`。Magpie 的 `agy-cli` 值得参考的是 MCP 调用如何返回当前 Agent 轮次；它为 agy 采用的 `--ide-mcp-port` 接法属于该适配器的特殊处理。[ACP 会话与 MCP](https://agentclientprotocol.com/protocol/v1/session-setup#mcp-servers) · [K8 工具桥接分析](../../../learning/magpie/K8-agy-cli运行时.md)
+应用可以把工具处理函数留在自己的进程中，复用数据库连接和身份上下文。通用 ACP 适配器优先使用会话的 `mcpServers`，将工具结果送回发起调用的轮次。特定 IDE 的桥接参数留给相应适配器。[ACP 会话与 MCP](https://agentclientprotocol.com/protocol/session-setup)
 
 **已有会话遇到系统升级。** SDK 或项目升级并注册新工具后，已有会话在新版运行时的下一轮自动按所属项目、后端和原授权范围取得适用的工具，沿用原本地 session ID 和对话。已开始的轮次使用启动时的工具列表。会话专属工具继续限定在该会话。
 
@@ -42,7 +42,7 @@ const answer = await session.send("阅读简历，针对项目经历提出三道
 
 ## 3. 本地会话、原生会话与持久化
 
-本地 `sessionId` 由应用使用，跨模型、跨连接、跨进程重启保持稳定。SDK 通过统一的 `SessionStore` 接口保存业务侧完整可见的消息、稳定的消息 ID 和顺序、工具调用及结果、轮次状态，以及上下文压缩记录。默认实现为 SQLite，应用只传数据库文件名即可使用。应用也可注入自己的存储实例，只要实现 SDK 所需的新增、读取、更新、删除和列表查询，并能一致地提交同一次会话变更。临时内存存储也走同一接口。[已有会话存储接口](../../learnall/packages/ai/src/conversation.ts) · [LearnAll 的 SQLite 实现](../../learnall/apps/service/src/conversation-state-store.ts)
+本地 `sessionId` 由应用使用，跨模型、跨连接、跨进程重启保持稳定。SDK 通过统一的 `SessionStore` 接口保存业务侧完整可见的消息、稳定的消息 ID 和顺序、工具调用及结果、轮次状态，以及上下文压缩记录。默认实现为 SQLite，应用只传数据库文件名即可使用。应用也可注入自己的存储实例，只要实现 SDK 所需的新增、读取、更新、删除和列表查询，并能一致地提交同一次会话变更。临时内存存储也走同一接口。[存储契约](../src/store/types.ts) · [SQLite 实现](../src/store/sqlite.ts)
 
 一个本地会话可绑定多个 ACP 连接。对同一连接，同时只有一个当前使用的原生 session ID。绑定记录包括工作区、历史版本、已发送位置和有依据可确认的交付位置。普通切换可恢复原绑定；压缩成功的处理规则见第 5 节。
 
@@ -50,7 +50,7 @@ const answer = await session.send("阅读简历，针对项目经历提出三道
 
 ## 4. 接续、分叉与全量重传
 
-参考 K8 的三条路径。SDK 已有明确的本地会话 ID 和数据库历史，使用方无需像 Magpie 的 HTTP 客户端一样每轮上传全量对话。[K8 会话恢复与分叉案例](../../../learning/magpie/K8-agy-cli运行时.md)
+SDK 根据本地会话 ID 和数据库中的有效历史选择恢复路径。使用方无需每轮上传全量对话。
 
 | 条件 | 期望行为 |
 | --- | --- |
@@ -108,7 +108,7 @@ ACP 的 `session/list` 提供目录，支持 `loadSession` 的 Agent 可通过 `
 
 ## 8. 参考基线与审阅后待定项
 
-- **功能覆盖。** 以 LearnAll 的仓库研读和只读引文、InterviewAll 的连续面试和结构化报告作为 SDK 能力验收场景。本轮聚焦 SDK 能力，两个应用后续各自改造接入。发起人倾向于一场面试使用一个 SDK session，必要时压缩，具体映射留到 InterviewAll 改造时决定。
-- **现有实现。** LearnAll 的私有 Node.js 包 `@learnall/ai` 是拆分起点，覆盖自定义 OpenAI 兼容 API、DeepSeek Harness ACP、CodeBuddy ACP 和 Codex app-server。InterviewAll 使用带项目补丁的 `0.1.1-interviewall.2`。Codex app-server 单独按其协议评估。[模型包说明](../../learnall/packages/ai/README.md) · [InterviewAll 初始接入决策](../../interviewall/docs/superpowers/specs/2026-11-23-interviewall-design.md)
-- **参考项目。** Agent Shuttle 用于参考多种 Agent 的统一调用、会话和能力声明。Magpie 社区的 agy-cli 重点参考 MCP 工具往返、resume、rebase、全量重传及不可观测的边界。[Agent Shuttle](https://github.com/Plartex/agent-shuttle) · [agy-cli 本地说明](../../magpie-plugins/packages/agy-cli/README.md) · [K8 运行时笔记](../../../learning/magpie/K8-agy-cli运行时.md)
+- **功能覆盖。** 以仓库研读、只读引文、连续面试和结构化报告作为验收场景。建议一场面试对应一个 SDK 会话，需要时压缩上下文，具体业务映射由接入方决定。
+- **协议边界。** 自定义 OpenAI 兼容 API、DeepSeek Harness ACP、CodeBuddy ACP 和 Codex app-server 由各自适配器对接。Codex app-server 单独按其协议评估。
+- **参考项目。** [Agent Shuttle](https://github.com/Plartex/agent-shuttle) 用于参考多种 Agent 的统一调用、会话和能力声明。
 - **留待设计及验证。** 四种连接在目标客户端版本上的能力矩阵、存储格式和迁移方式、各后端历史预算、摘要默认策略，以及是否需要独立 HTTP 兼容入口。上层改写旧轮次的行为已有草案，具体接口签名待审阅。

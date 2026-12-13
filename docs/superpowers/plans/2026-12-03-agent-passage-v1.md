@@ -16,7 +16,7 @@
 
 - 中级编码任务使用 **DeepSeek V4.1**，高级编码任务使用 **GPT‑6.2 Astra**。每项任务下方给出建议分配。开始派工时核对工具实际可选的模型标识；高风险接口和最终集成由高级模型复核。
 - 首版内置 CodeBuddy、DeepSeek Harness、Codex、agy CLI。真实服务凭据由宿主提供，只用供应商允许的接口。协议替身在临时目录中运行，常规测试不依赖账号。
-- 修改范围是 AgentPassage。LearnAll、InterviewAll、Magpie 本地源码作为行为参考；业务应用迁移另行安排。对照 LearnAll 的 `packages/ai/src/{conversation,agent-process,agent-command,acp,codex}.ts` 和 InterviewAll 的 `vendor/README.md`。工具调用统一走协议。
+- 修改范围限于 AgentPassage。业务应用迁移另行安排。工具调用统一走协议。
 - 目录按各任务的文件清单创建。相互独立的适配器各自负责协议映射，集成任务统一完成默认注册。共享契约改动先落地再并行，以免多方同时改公开入口。
 - 每个任务完成一次红灯、实现、绿灯和限定文件提交。表中依赖表示可开始的最早时机；任务 8、9 可并行，任务 11 在任务 6 后可用协议替身推进。
 
@@ -118,7 +118,7 @@
 
 - [x] 写用例 `acpContract`。测试普通问答、恢复、拒绝、取消、同一会话工具更新、动态模型选项 ID 和原生默认模型。以 SDK 使用方身份注册第五种标准 ACP Agent，核心分派无须修改。
 - [x] 运行 `npx vitest run tests/acp.test.ts`，确认失败来自待实现的行为。
-- [x] 参考 LearnAll 的命令解析、JSON-RPC 与 InterviewAll 的模型选择补丁；对接目标版本实际暴露的模型和能力。Windows 程序、路径含空格、CLI 子进程关闭均走真实管道测试。
+- [x] 验证命令解析、JSON-RPC 与模型选择，对接目标版本实际暴露的模型和能力。Windows 程序、路径含空格、CLI 子进程关闭均走真实管道测试。
 - [x] 重跑上述用例及 `npm run typecheck`，检查通过后提交本任务涉及的文件。
 
 ### 9. Codex app-server
@@ -140,7 +140,7 @@
 
 - [x] 写用例 `agyPromptCatalog`。旧 prompt 使用旧目录；通知后端重新列取，新的无副作用工具在下一次 prompt 可用。验证目录获取失败、恢复失败与全量重建，无工具发生二次执行。
 - [x] 运行 `npx vitest run tests/agy.test.ts`，确认失败来自待实现的行为。
-- [x] 先用目标版本核实官方可用的接入口。需要 IDE MCP 通道时按实际版本映射到公共 MCP host；沿用用户已有授权和客户端明确开放的能力。用 K8 对照差异，记录协议与版本证据。
+- [x] 先用目标版本核实官方可用的接入口。需要 IDE MCP 通道时按实际版本映射到公共 MCP host；沿用用户已有授权和客户端明确开放的能力。对照协议差异，记录协议与版本证据。
 - [x] 重跑上述用例及 `npm run typecheck`，检查通过后提交本任务涉及的文件。
 
 ### 11. 区间压缩、上层 rebase 和调试
@@ -160,7 +160,7 @@
 **文件**　`src/index.ts`、`package.json`、`README.md`、`tests/acceptance.test.ts`、`tests/live-agents.test.ts`、`docs/verification.md`。
 **接口**　按实际异步 Node.js 应用从打包后的 SDK 导入，验证四个 Agent 的能力矩阵及外部适配器契约。
 
-- [x] 写用例 `installedConsumer`。从临时项目安装本地 npm pack 产物，验证导出、SQLite 重开、子进程可定位 MCP stdio 入口。LearnAll 只读引文、InterviewAll JSON 报告、A→B→A 和五种连接上的压缩都按有效输入及工具次数断言。
+- [x] 写用例 `installedConsumer`。从临时项目安装本地 npm pack 产物，验证导出、SQLite 重开、子进程可定位 MCP stdio 入口。只读引文、面试 JSON 报告、A→B→A 和五种连接上的压缩都按有效输入及工具次数断言。
 - [x] 运行 `npx vitest run tests/acceptance.test.ts`，确认失败来自待实现的行为。
 - [ ] 补齐真实客户端证据（尚缺 DSH 模型轮次及客户端自动选择的具体模型 ID）。每个内置 Agent 都记录版本、模型、问答、工具回传并续答、取消、目录刷新、恢复和能兑现的权限。未取得真实结果的格子写明原因；不得用替身通过代替真实支持结论。
 - [x] 重跑上述用例及 `npm run typecheck`，检查通过后提交本任务涉及的文件。

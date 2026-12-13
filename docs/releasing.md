@@ -20,6 +20,10 @@ npm version patch --no-git-tag-version
 
 ## 发布前验证
 
+发布前检查 [Security](../.github/workflows/security.yml) 的结果。推送、PR、手动触发及每周一都会运行。密钥检查覆盖当前提交可达的 Git 历史与完整文件快照，隐私检查覆盖当前跟踪文件中的敏感文件名、邮箱、疑似手机号、用户主目录和越出仓库的相对文档链接。依赖审计在高危及以上级别失败。工作流在推送后运行，不能阻止第一次上传。
+
+本地可运行 `node scripts/check-privacy.mjs`、`gitleaks git --log-opts=HEAD --redact=100 --ignore-gitleaks-allow .` 和 `npm audit --audit-level=high`。先将需要检查的新文件加入 Git。历史误报只允许按已核实的单条指纹排除，禁止整类忽略测试目录。发现真实密钥先撤销或轮换，避免在日志或工单中粘贴原值。
+
 在干净检出中执行以下命令，避免旧构建产物进入安装包。
 
 ```powershell

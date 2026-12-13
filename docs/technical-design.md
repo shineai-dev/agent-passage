@@ -18,7 +18,7 @@ Node.js 应用在启动时建立 SDK 并注册连接。可选的 `tools` 配置�
 
 ```ts
 const sdk = createAgentPassage({
-  directory: "~/.interviewall",
+  directory: "~/.interview-demo",
   store: "interviews.sqlite",
   connections,
   tools: { builtin: [searchPdf], project: [getJobDescription] },
@@ -49,7 +49,7 @@ const result = await session.send("根据简历出三道追问。", {
 | CodeBuddy、DeepSeek Harness、Codex、agy CLI | Agent 在自己的原生会话内运行。适配器负责消息、通知、许可和取消的协议映射 | Agent 连接 SDK 提供的 MCP server，调用注册工具并在同一轮接收结果 |
 | 自定义模型 API | SDK 用 Pi AI SDK 发起模型请求，处理原生工具事件，直到生成最终回答 | SDK 执行同一项目工具，将工具结果按调用 ID 发回模型。直连 API 还可使用 SDK 的基础文件工具 |
 
-采用公共运行时，可以让四种 Agent 共用持久化、压缩和恢复逻辑。若每个后端各自拥有业务历史，跨后端切换和调试都需要另行对账。会话逻辑与 Agent 协议适配分开，同时保留现有 LearnAll 对接代码中可复用的进程管理和协议处理。[现有连接工厂](../../learnall/packages/ai/src/conversation-connection.ts) · [Pi AI SDK](https://github.com/earendil-works/pi/tree/main/packages/ai)
+采用公共运行时，可以让四种 Agent 共用持久化、压缩和恢复逻辑。若每个后端各自拥有业务历史，跨后端切换和调试都需要另行对账。会话逻辑与 Agent 协议适配分开。[连接与进程管理](../src/adapters/process.ts) · [Pi AI SDK](https://github.com/earendil-works/pi/tree/main/packages/ai)
 
 ## 四种 Agent 实现同一个扩展接口
 
@@ -87,7 +87,7 @@ interface NativeSession {
 | Codex | 原生 app-server 映射到公共契约，以 thread 表示原生 session，以 turn 表示本轮调用 | 核实目标版本能为该连接配置隔离的 MCP server；验证 thread 恢复、turn 中断和审批回调 |
 | agy CLI | 本机已授权的 `agy acp` | 验证目标版本的 MCP 接入方式。已有 agy-cli 参考实现使用 `--ide-mcp-port`；专有处理收在适配器内。复用允许的原生工具，并验证项目工具回传 |
 
-四者均由同一注册表装配。外部应用通过 `sdk.registerAgent(adapter)` 注册新类型，再在连接配置里引用其 `kind`。重复类型标识报错。普通 ACP Agent 可从 SDK 提供的 ACP 适配器工厂创建，传入启动命令和必要的能力差异。不同协议也可以独立实现接口。新增第五种 Agent 的验收标准是无须修改核心分派、业务存储或压缩逻辑。发布支持清单以记录过客户端版本的真实联调为准。[LearnAll 启动入口](../../learnall/packages/ai/src/agent-command.ts) · [Codex 现有协议实现](../../learnall/packages/ai/src/codex.ts) · [Codex app-server 文档](https://developers.openai.com/codex/app-server) · [agy-cli 运行时分析](../../../learning/magpie/K8-agy-cli运行时.md)
+四者均由同一注册表装配。外部应用通过 `sdk.registerAgent(adapter)` 注册新类型，再在连接配置里引用其 `kind`。重复类型标识报错。普通 ACP Agent 可从 SDK 提供的 ACP 适配器工厂创建，传入启动命令和必要的能力差异。不同协议也可以独立实现接口。新增第五种 Agent 的验收标准是无须修改核心分派、业务存储或压缩逻辑。发布支持清单以记录过客户端版本的真实联调为准。[Codex 适配器](../src/adapters/codex.ts) · [Codex app-server 文档](https://developers.openai.com/codex/app-server)
 
 以使用方添加一个标准 ACP 客户端为例，适配器类型与可选用的连接实例分别注册。命令和参数取自应用配置。
 
@@ -149,7 +149,7 @@ MCP 调用还需要归属于发起它的轮次。优先使用适配器可验证�
 | CodeBuddy Code | 本机 2.188.1 在 ACP 创建会话、尚未发 prompt 时已连接测试 server 并列出工具；同一连接收到 `notifications/tools/list_changed` 后再次列出工具 | 实际 ACP 与 stdio MCP 消息。CLI 另有 ToolSearch 按需加载机制。[CLI 工具文档](https://www.codebuddy.cn/docs/cli/mcp) |
 | DeepSeek Harness | 本机桌面版 0.2.2.0 的 ACP 客户端同样在首个 prompt 前列出工具，变更通知后再次列出。上游实现把 session 的 MCP server 挂入该 Agent 作用域，刷新失败可保留原目录 | 实际协议消息及[会话挂载实现](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/acp/acp/src/session.ts)、[MCP 客户端说明](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/mcp/mcp-client/README.md) |
 | Codex | 普通 MCP server 的目录可缓存，stdio 启动支持延迟加载。开启 `mcp_tool_list_changed` 后，通知改变目录版本，后续读取工具目录时重新列取。本机 0.173.0-alpha.4.1 的 `codex features list` 显示该开关关闭、延迟启动开启 | 本机配置与[上游目录管理源码](https://github.com/openai/codex/blob/main/codex-rs/codex-mcp/src/connection_manager.rs)。当前配置下的其他刷新路径需联调 |
-| agy CLI | Magpie 的 agy-cli 桥接实现会通知 agy，并等待 agy 重新列取目录。其记录表明 agy 会按当前 ACP prompt 开始前的工具集校验调用，中途新增工具可在同一 session 的下一次 prompt 中使用 | 依据[桥接实现](../../magpie-plugins/packages/agy-cli/index.mjs)和[K8 工具增长分析](../../../learning/magpie/K8-agy-cli运行时.md)，属特定版本和 IDE MCP 桥接路径 |
+| agy CLI | 工具目录变化时通知客户端并等待重新列取。中途新增的工具在后续 prompt 验证 | 不能据此推断当前轮次已经能调用新工具，见[验收记录](verification.md) |
 
 适配器验收分两步：先让 server 记录该连接取回的新目录版本，再在原生 session 的下一次 prompt 中验证一个只存在于新目录的无副作用工具能被调用。若客户端延迟到准备下一次请求才读取目录，应在该读取时核验版本，避免发送前同步等待造成互等。集成测试还应单独验证整个宿主重启后的恢复；存活连接上的通知不会传给已退出的客户端。
 
@@ -160,10 +160,10 @@ MCP 调用还需要归属于发起它的轮次。优先使用适配器可验证�
 `store` 接受文件名或 `SessionStore` 实例。省略时建议在当前工作目录打开 `agent-passage.sqlite`。传入文件名或路径时，SDK 打开或创建对应的 SQLite 数据库，相对路径以初始化时的工作目录为准。传入实例时，所有持久化和调试查询均使用该实例。以下示例是同一应用可选择的两种配置。
 
 ```ts
-const localSdk = createAgentPassage({ directory: "~/.interviewall", connections, store: "interviews.sqlite" })
+const localSdk = createAgentPassage({ directory: "~/.interview-demo", connections, store: "interviews.sqlite" })
 
 const appStore: SessionStore = new ApplicationSessionStore(db)
-const appSdk = createAgentPassage({ directory: "~/.interviewall", connections, store: appStore })
+const appSdk = createAgentPassage({ directory: "~/.interview-demo", connections, store: appStore })
 ```
 
 ### SessionStore 契约
@@ -240,7 +240,7 @@ API 下次按新版本组装历史。Agent 路径新建原生会话，可以将�
 ## 验收场景
 
 1. **四种 Agent 分别跑通最小闭环。** 在记录版本和授权方式的真实客户端中完成普通问答、一次 MCP 项目工具调用并续答、流式输出和取消。选用默认模型时记录实际模型；恢复和原生历史查询按声明能力逐项测。每种连接均验证其声明可强制执行的权限边界。未联调或必需能力未通过的连接明确列出缺口。
-2. **一个项目工具，两种执行路径。** Pi 原生工具调用和 Agent 的 MCP 调用到达同一个宿主处理函数，各执行一次。包含 `tool_calls` 的普通 JSON 面试报告触发零次工具执行。LearnAll 场景能根据只读资料给出实际行号。
+2. **一个项目工具，两种执行路径。** Pi 原生工具调用和 Agent 的 MCP 调用到达同一个宿主处理函数，各执行一次。包含 `tool_calls` 的普通 JSON 面试报告触发零次工具执行。资料研读场景能根据只读资料给出实际行号。
 3. **一个业务会话跨 Agent。** A 完成前两轮、B 完成第三轮、第四轮切回 A。验证增量补发；再模拟发送后崩溃与无法回放，验证重建和交付记录。取消恰遇写操作回执丢失时，继续会话不会自动重复写入。
 4. **压缩中间区间。** API 和四种 Agent 均使用同一份新有效历史。新会话建立失败时不回退到旧绑定；第二次压缩后能沿摘要链查看首次原文，调试查询不改变后续请求。
 5. **外部适配器。** 测试包在业务侧注册一个新 Agent，完成连接、运行、权限回调、取消和释放。对不可用的恢复或原生历史能力返回明确结果。核心包不增加针对测试 Agent 的条件分支。

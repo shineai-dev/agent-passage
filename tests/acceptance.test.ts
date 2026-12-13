@@ -208,7 +208,7 @@ try {
 }
 `;
 
-it("LearnAll citation and InterviewAll JSON use one project tool invocation", async () => {
+it("Document citation and interview JSON use one project tool invocation", async () => {
   const workspace = await mkdtemp(join(tmpdir(), "agent-passage-citation-"));
   const quote = randomUUID();
   const report = JSON.stringify({

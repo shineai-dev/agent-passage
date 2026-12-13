@@ -4,7 +4,7 @@
 
 ## 0.3.0
 
-- 迁移时为每个 `createAgentPassage` 调用添加必填的 `directory`，例如 `"~/.interviewall"`。业务数据库仍使用原来的 `store` 路径。新版不迁移旧的原生会话。
+- 迁移时为每个 `createAgentPassage` 调用添加必填的 `directory`，例如 `"~/.interview-demo"`。业务数据库仍使用原来的 `store` 路径。新版不迁移旧的原生会话。
 - Codex 默认绑定到专用分组。CodeBuddy、DeepSeek Harness、agy 默认按 Agent 分目录保存原生数据。可用 `nativeSessions: { mode: "shared" }` 继续使用客户端原存储。
 - 新增 `getNativeSessionPlan` 查询和自定义适配器的 `nativeSessionStrategy` 声明。
 

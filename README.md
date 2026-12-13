@@ -123,8 +123,8 @@ import { randomUUID } from "node:crypto";
 import { createAgentPassage } from "agent-passage";
 
 const sdk = createAgentPassage({
-  directory: "~/.interviewall",
-  projectId: "interviewall",
+  directory: "~/.interview-demo",
+  projectId: "interview-demo",
   store: "interview.sqlite",
   connections: [
     { id: "interviewer", kind: "codebuddy" },
@@ -178,14 +178,14 @@ const connections = [{
 
 ## 原生会话目录和分组
 
-从 0.3.0 起，所有 `createAgentPassage` 调用都必须指定 `directory`。建议每个应用使用稳定、仅当前用户可写的目录，例如 `~/.interviewall` 或 `~/.learnall`。支持绝对路径、`~/` 和相对路径。相对路径在初始化时固定。原生 Agent 首次连接时按需创建子目录。
+从 0.3.0 起，所有 `createAgentPassage` 调用都必须指定 `directory`。建议每个应用使用稳定、仅当前用户可写的目录，例如 `~/.interview-demo` 或 `~/.study-demo`。支持绝对路径、`~/` 和相对路径。相对路径在初始化时固定。原生 Agent 首次连接时按需创建子目录。
 
 ~~~js
 import { createAgentPassage } from "agent-passage";
 
 const sdk = createAgentPassage({
-  directory: "~/.interviewall",
-  projectId: "interviewall",
+  directory: "~/.interview-demo",
+  projectId: "interview-demo",
   nativeSessions: { mode: "auto", groupName: "AgentPassage" },
   connections: [
     { id: "review", kind: "codex" },
@@ -194,7 +194,7 @@ const sdk = createAgentPassage({
 });
 try {
   console.log(sdk.getNativeSessionPlan("review"));
-  // { mode: "grouped", directory: ".../.interviewall/codex", groupName: "AgentPassage" }
+  // { mode: "grouped", directory: ".../.interview-demo/codex", groupName: "AgentPassage" }
 } finally {
   await sdk.close();
 }
@@ -264,7 +264,7 @@ const { text, events, requestId } = await pending;
 
 | 标识 | 由谁维护 | 例子 |
 | --- | --- | --- |
-| `projectId` + `openSession.id` | 应用决定，Store 持久化 | `interviewall` + `interview-7` |
+| `projectId` + `openSession.id` | 应用决定，Store 持久化 | `interview-demo` + `interview-7` |
 | `connection.id` | 应用选择的后端配置 | `interviewer`、`reviewer` |
 | 原生会话 ID | SDK 按连接保留当前有效绑定 | ACP Session、Codex Thread |
 | `requestId` | 一次业务操作 | 同一次发送重试时保持不变 |
@@ -480,7 +480,7 @@ import { SqliteSessionStore } from "agent-passage";
 
 const store = new SqliteSessionStore("interview.sqlite");
 try {
-  for await (const info of store.list("interviewall")) {
+  for await (const info of store.list("interview-demo")) {
     console.log(info.key.sessionId, info.updatedAt, info.revision);
   }
 } finally {

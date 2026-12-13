@@ -8,7 +8,7 @@ import type { AgentConnectionConfig, NativeSessionPlan, NativeSessionPreferences
 export function nativeRoot(directory: string): string {
   if (typeof directory !== "string" || !directory.trim() || directory.includes("\0") ||
       (directory.startsWith("~") && !/^~[\\/]/.test(directory))) {
-    throw Error("AgentPassage directory is required. Use a path such as ~/.interviewall.");
+    throw Error("AgentPassage directory is required. Use a path such as ~/.interview-demo.");
   }
   return directory.startsWith("~") ? resolve(homedir(), "." + directory.slice(1)) : resolve(directory);
 }

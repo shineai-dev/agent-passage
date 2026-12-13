@@ -17,12 +17,12 @@ it("requires an explicit directory and expands home without using the workspace"
   for (const directory of [undefined, " ", "~user/foo"]) {
     expect(() => createAgentPassage({directory:directory!,store:new MemorySessionStore()})).toThrow(/directory/);
   }
-  const sdk = createAgentPassage({directory:"~/.interviewall",store:new MemorySessionStore()});
+  const sdk = createAgentPassage({directory:"~/.interview-demo",store:new MemorySessionStore()});
   for (const kind of ["codex","codebuddy","deepseek-harness","agy","pi"]) {
     sdk.registerConnection({id:kind,kind,workspace:temp()});
     expect(sdk.getNativeSessionPlan(kind)).toEqual({
       mode:kind==="codex"?"grouped":kind==="pi"?"shared":"isolated",
-      groupName:"AgentPassage",directory:join(homedir(),".interviewall",kind),
+      groupName:"AgentPassage",directory:join(homedir(),".interview-demo",kind),
     });
   }
   await sdk.close();

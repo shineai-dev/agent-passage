@@ -12,3 +12,15 @@ coverage/
 !.env.example
 .npmrc
 release/
+*.pem
+*.p12
+*.pfx
+*.key
+*.jks
+*.db
+*.db-*
+*.sqlite3
+*.jsonl
+.netrc
+auth.json
+credentials.*

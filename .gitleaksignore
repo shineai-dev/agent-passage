@@ -1,0 +1,2 @@
+# Historical synthetic operation ID in the MCP idempotency test.
+0c2f5bf78447a72bbcc672ccd40494d07e301c39:tests/mcp.test.ts:generic-api-key:166
