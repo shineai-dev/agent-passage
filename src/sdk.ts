@@ -1,3 +1,6 @@
+import { mkdir } from "node:fs/promises";
+import { nativeRoot, sessionPlan } from "./adapters/native-storage.js";
+import type { NativeSessionPlan, NativeSessionPreferences } from "./adapters/types.js";
 import { createHash } from "node:crypto";
 import { createDebugHandle, type NativeHistoryReader } from "./debug.js";
 import { createHistoryHandle, nativeIdHash } from "./session/history.js";
@@ -36,6 +39,8 @@ import {
 } from "./store/types.js";
 
 export interface AgentPassageOptions {
+  directory: string;
+  nativeSessions?: NativeSessionPreferences;
   connections?: readonly AgentConnectionConfig[];
   tools?: ToolRegistration;
   projectId?: string;
@@ -78,6 +83,7 @@ export interface AgentSession extends PublicHistory {
 }
 
 export interface AgentPassage {
+  getNativeSessionPlan(connection: string): NativeSessionPlan;
   registerAgent(adapter: AgentAdapter): this;
   registerConnection(config: AgentConnectionConfig): this;
   openSession(options: OpenSessionOptions): Promise<AgentSession>;
@@ -540,7 +546,12 @@ class AgentPassageSdk implements AgentPassage {
   private readonly getAccess: AccessPolicy | undefined;
   private readonly operations: OperationPolicy | undefined;
   private readonly summarize: Summarizer | undefined;
+  private readonly directory: string;
+  private readonly preferences: NativeSessionPreferences;
+
   constructor(options: AgentPassageOptions) {
+    this.directory = nativeRoot(options?.directory);
+    this.preferences = {...options.nativeSessions};
     this.getAccess = options.getAccess;
     this.operations = options.operations;
     this.summarize = options.summarize;
@@ -585,14 +596,29 @@ class AgentPassageSdk implements AgentPassage {
       throw new Error(`Connection "${config.id}" is already registered.`);
     }
 
-    this.connectionConfigs.set(config.id, config);
+    if (config.nativeSessions !== undefined) throw Error("nativeSessions is reserved for the SDK. Use nativeSessionMode on a connection.");
+    this.connectionConfigs.set(config.id, {...config});
     return this;
+  }
+
+  getNativeSessionPlan(connection: string): NativeSessionPlan {
+    this.assertOpen();
+    const config = this.connectionConfigs.get(connection);
+    if (!config) throw Error(`Connection "${connection}" is not registered.`);
+    return sessionPlan(this.directory, config, this.preferences, this.adapters.get(config.kind)?.nativeSessionStrategy);
+  }
+
+  private configuredConnection(id: string): AgentConnectionConfig | undefined {
+    const config = this.connectionConfigs.get(id);
+    if (!config) return undefined;
+    const plan = this.getNativeSessionPlan(id);
+    return plan.mode === "shared" ? config : {...config, nativeSessions:plan};
   }
 
   async openSession(options: OpenSessionOptions): Promise<AgentSession> {
     this.assertOpen();
 
-    const config = this.connectionConfigs.get(options.connection);
+    const config = this.configuredConnection(options.connection);
     if (!config) {
       throw new Error(`Connection "${options.connection}" is not registered.`);
     }
@@ -697,7 +723,7 @@ class AgentPassageSdk implements AgentPassage {
         } finally { await independent.close(); }
       },
       readNative: async binding=>{
-        const source = this.connectionConfigs.get(binding.id);
+        const source = this.configuredConnection(binding.id);
         const adapter = source && this.adapters.get(source.kind);
         if (!source || !adapter) throw Error("Unknown bound connection");
         if (binding.projectId !== key.projectId || binding.sessionId !== key.sessionId ||
@@ -771,7 +797,12 @@ class AgentPassageSdk implements AgentPassage {
 
     const lease: ConnectionLease = {
       config,
-      connection: Promise.resolve().then(() => adapter.connect(config)),
+      connection: Promise.resolve().then(async () => {
+        if (config.nativeSessions) {
+          await mkdir(config.nativeSessions.directory, {recursive:true,mode:0o700});
+        }
+        return adapter.connect(config);
+      }),
       sessionCount: 0,
     };
     this.leases.set(config.id, lease);
@@ -870,7 +901,7 @@ function emptySessionState(): SessionState {
 }
 
 export function createAgentPassage(
-  options: AgentPassageOptions = {},
+  options: AgentPassageOptions,
 ): AgentPassage {
   return new AgentPassageSdk(options);
 }
@@ -884,5 +915,10 @@ function checkBudget(config: AgentConnectionConfig, effective: NativeSessionOpti
 }
 
 function connectionIdentity(config: AgentConnectionConfig): string {
-  return createHash("sha256").update(stableStringify(JSON.parse(JSON.stringify(config)))).digest("hex");
+  // A display name or an equivalent explicit policy must not invalidate a live thread.
+  const {nativeSessionMode, nativeSessions, ...identity} = config;
+  if (nativeSessions) {
+    identity.nativeSessions = { mode: nativeSessions.mode, directory: nativeSessions.directory };
+  }
+  return createHash("sha256").update(stableStringify(JSON.parse(JSON.stringify(identity)))).digest("hex");
 }

@@ -57,6 +57,7 @@ function fixtureCommand(logFile: string): AcpProcessCommand {
 
 function isolatedSdk(projectId: string) {
   return createAgentPassage({
+    directory: ".passage-test",
     projectId,
     store: new MemorySessionStore(),
   });

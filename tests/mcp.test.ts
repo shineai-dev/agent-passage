@@ -98,6 +98,7 @@ it("recovers a lost MCP receipt through the SDK journal without repeating the ap
   const appended = new Promise<void>((resolve) => { notifyAppend = resolve; });
   const writerCanReturn = new Promise<void>((resolve) => { releaseWriter = resolve; });
   const sdk = createAgentPassage({
+    directory: ".passage-test",
     store: database,
     connections: [{ id: "test", kind: "receipt-client" }],
     operations: { key: () => "application-operation-42" },
@@ -158,7 +159,7 @@ it("recovers a lost MCP receipt through the SDK journal without repeating the ap
   try {
     expect((await session.send("append once")).text).toBe("recorded");
     await sdk.close();
-    const reopened = createAgentPassage({ store: database, connections: [{ id: "p", kind: "pi", provider: "openai", model: "gpt-4o-mini" }] });
+    const reopened = createAgentPassage({ directory: ".passage-test", store: database, connections: [{ id: "p", kind: "pi", provider: "openai", model: "gpt-4o-mini" }] });
     try {
       const handle = await reopened.openSession({ id: "s", connection: "p" });
       const { toolExecutions } = await handle.debug.inspect();

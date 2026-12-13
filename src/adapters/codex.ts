@@ -3,6 +3,8 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
 import { isAbsolute, resolve } from "node:path";
 
+import { bindCodexSection } from "./codex-section.js";
+
 import type {
   AgentAccess,
   AgentAdapter,
@@ -1313,11 +1315,11 @@ export class CodexAgentConnection implements AgentConnection {
     };
   }
 
-  async request(method: string, params: unknown = {}): Promise<unknown> {
+  async request(method: string, params: unknown = {}, signal?: AbortSignal): Promise<unknown> {
     this.#assertOpen();
     const transport = await this.transport();
     this.#methods.push(method);
-    return transport.request(method, params);
+    return transport.request(method, params, signal);
   }
 
   async transport(): Promise<CodexTransport> {
@@ -1746,7 +1748,7 @@ export class CodexAgentConnection implements AgentConnection {
         sandbox: requestedSandbox(access),
       }),
     );
-    const session = this.#negotiate(
+    return this.#negotiate(
       response,
       options,
       access,
@@ -1754,7 +1756,6 @@ export class CodexAgentConnection implements AgentConnection {
       requestedModel,
       mcpServers.names,
     );
-    return session;
   }
 
   async #resumeThread(
@@ -1812,14 +1813,14 @@ export class CodexAgentConnection implements AgentConnection {
     );
   }
 
-  #negotiate(
+  async #negotiate(
     response: Record<string, unknown> | undefined,
     options: NativeSessionOptions,
     access: AgentAccess,
     workspace: string,
     requestedModel: string | undefined,
     mcpServerNames: readonly string[],
-  ): NegotiatedSession {
+  ): Promise<NegotiatedSession> {
     const thread = asRecord(response?.thread);
     const threadId = readString(thread, "id");
     if (!threadId) {
@@ -1871,6 +1872,23 @@ export class CodexAgentConnection implements AgentConnection {
         "access_not_enforced",
         "Codex disabled approvals for read-write access.",
       );
+    }
+
+    const native = asRecord(this.#config.nativeSessions);
+    if (native?.mode === "grouped") {
+      try {
+        const directory = readString(native, "directory");
+        const name = readString(native, "groupName");
+        if (!directory || !isAbsolute(directory) || !name) {
+          throw new Error("Grouped Codex sessions require an absolute directory and groupName.");
+        }
+        await bindCodexSection(directory, name, threadId, (method, params) =>
+          this.request(method, params, AbortSignal.timeout(10_000)),
+        );
+      } catch (cause) {
+        await this.closeSession(threadId);
+        throw new CodexAdapterError("protocol", `Codex section assignment failed: ${String(cause)}`, { cause });
+      }
     }
 
     const negotiation: CodexThreadNegotiation = {

@@ -10,7 +10,7 @@
 
 ## 更新版本
 
-修复缺陷通常增加补丁号，增加兼容功能通常增加次版本号。当前处于 `0.x`，可能影响现有调用方的改动要在 [CHANGELOG.md](../CHANGELOG.md) 提供迁移说明。首次使用已有的 `0.2.0` 时跳过升版。
+修复缺陷通常增加补丁号，增加兼容功能通常增加次版本号。当前处于 `0.x`，可能影响现有调用方的改动要在 [CHANGELOG.md](../CHANGELOG.md) 提供迁移说明。
 
 ```powershell
 npm version patch --no-git-tag-version
@@ -53,7 +53,7 @@ git push origin "refs/tags/$tag"
 将两个附件下载到同一目录，在 PowerShell 中检查摘要是否相符，再安装本地包。
 
 ```powershell
-$file = 'agent-passage-0.2.0.tgz'
+$file = 'agent-passage-0.3.0.tgz'
 $expected = ((Get-Content "$file.sha256" -Raw) -split '\s+')[0]
 if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $expected) { throw "SHA-256 不匹配" }
 npm install "./$file"

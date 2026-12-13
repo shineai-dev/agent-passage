@@ -109,7 +109,7 @@ function registeredTools(
 describe("SDK tool registration atomicity", () => {
   it("does not publish addTools across handles before persistence succeeds", async () => {
     const store = new RejectOnceStore();
-    const sdk = createAgentPassage({ store });
+    const sdk = createAgentPassage({ directory: ".passage-test", store });
     const { agent } = createEchoAgent();
     sdk.registerAgent(agent);
     sdk.registerConnection({ id: "echo-local", kind: "echo" });
@@ -158,7 +158,7 @@ describe("SDK tool registration atomicity", () => {
 
   it("does not publish openSession tools before persistence succeeds", async () => {
     const store = new RejectOnceStore();
-    const sdk = createAgentPassage({ store });
+    const sdk = createAgentPassage({ directory: ".passage-test", store });
     const { agent } = createEchoAgent();
     sdk.registerAgent(agent);
     sdk.registerConnection({ id: "echo-local", kind: "echo" });
@@ -187,7 +187,7 @@ describe("SDK tool registration atomicity", () => {
 
   it("retries tool metadata persistence with the latest revision", async () => {
     const store = new ConflictOnceStore();
-    const sdk = createAgentPassage({ store });
+    const sdk = createAgentPassage({ directory: ".passage-test", store });
     const { agent } = createEchoAgent();
     sdk.registerAgent(agent);
     sdk.registerConnection({ id: "echo-local", kind: "echo" });
@@ -218,7 +218,7 @@ describe("SDK tool registration atomicity", () => {
 
   it("waits for background addTools before sending the next turn", async () => {
     const store = new RejectOnceStore();
-    const sdk = createAgentPassage({ store });
+    const sdk = createAgentPassage({ directory: ".passage-test", store });
     let toolWasPersisted = false;
     sdk.registerAgent({
       kind: "ordered-send",

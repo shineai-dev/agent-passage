@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import * as sdk from "../src/index.js";
 
 it("registers shipped adapters by default and exposes their factories", async () => {
-  const runtime = sdk.createAgentPassage({ store: new sdk.MemorySessionStore() });
+  const runtime = sdk.createAgentPassage({ directory: ".passage-test", store: new sdk.MemorySessionStore() });
   try {
     for (const factory of [sdk.createPiAdapter, sdk.createCodeBuddyAdapter,
       sdk.createDeepSeekHarnessAdapter, sdk.createCodexAdapter]) {
@@ -16,7 +16,7 @@ it("registers shipped adapters by default and exposes their factories", async ()
 });
 
 it("adds tools to the local session across handles and rejects duplicate definitions atomically", async () => {
-  const runtime = sdk.createAgentPassage({store:new sdk.MemorySessionStore(),
+  const runtime = sdk.createAgentPassage({ directory: ".passage-test", store:new sdk.MemorySessionStore(),
     connections:[{id:"custom",kind:"test"}]});
   runtime.registerAgent({kind:"test", async connect() { return {
     async inspect() { return {}; }, async open() { throw Error("unexpected native open"); },
@@ -36,7 +36,7 @@ it("adds tools to the local session across handles and rejects duplicate definit
 it("queries and strictly rewrites the effective public history across connections", async () => {
   const received: unknown[] = [];
   let serial = 0;
-  const runtime = sdk.createAgentPassage({store:new sdk.MemorySessionStore(),
+  const runtime = sdk.createAgentPassage({ directory: ".passage-test", store:new sdk.MemorySessionStore(),
     connections:["a","b"].map(id=>({id,kind:"test"}))});
   runtime.registerAgent({kind:"test", async connect() { return {
     async inspect() { return {}; }, async open(options) {
@@ -71,7 +71,7 @@ it("round-trips a checked Pi tool through its journal and independently summariz
   ]);
   const store = new sdk.MemorySessionStore();
   let calls = 0;
-  const runtime = sdk.createAgentPassage({store,connections:[{id:"model",kind:"pi",
+  const runtime = sdk.createAgentPassage({ directory: ".passage-test", store,connections:[{id:"model",kind:"pi",
     provider:"fixture",api:"openai-completions",model:"test",baseUrl:server.baseUrl,apiKey:"fixture",
     workspace:process.cwd(),access:"read-only"}],
     tools:{project:[{name:"cite",description:"Look up a page",
@@ -97,7 +97,7 @@ it("round-trips a checked Pi tool through its journal and independently summariz
 });
 
 it("rejects a cancelled terminal receipt even if the adapter iterator exits normally", async () => {
-  const runtime = sdk.createAgentPassage({store:new sdk.MemorySessionStore(),
+  const runtime = sdk.createAgentPassage({ directory: ".passage-test", store:new sdk.MemorySessionStore(),
     connections:[{id:"local",kind:"cancel-test"}]});
   let runs = 0;
   runtime.registerAgent({kind:"cancel-test",async connect(){return {
@@ -114,7 +114,7 @@ it("rejects a cancelled terminal receipt even if the adapter iterator exits norm
 });
 
 it("commits before turn-end callback cancellation and replays the same ID", async () => {
-  const runtime = sdk.createAgentPassage({store:new sdk.MemorySessionStore(),
+  const runtime = sdk.createAgentPassage({ directory: ".passage-test", store:new sdk.MemorySessionStore(),
     connections:[{id:"local",kind:"cancel-test"}]});
   let runs = 0;
   runtime.registerAgent({kind:"cancel-test",async connect(){return {
@@ -139,7 +139,7 @@ import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 
 it.each([true,false])("delivers the changed MCP directory before dispatch (client relists: %s)", async relist => {
-  const runtime = sdk.createAgentPassage({store:new sdk.MemorySessionStore(),
+  const runtime = sdk.createAgentPassage({ directory: ".passage-test", store:new sdk.MemorySessionStore(),
     connections:[{id:"local",kind:"mcp-test"}]});
   let opens = 0;
   let calls = 0;
@@ -186,7 +186,7 @@ it.each([true,false])("delivers the changed MCP directory before dispatch (clien
 it("keeps native compaction observations separate from effective history and downstream replay",async()=>{
   let serial = 0;
   const received:unknown[] = [];
-  const runtime=sdk.createAgentPassage({store:new sdk.MemorySessionStore(),
+  const runtime=sdk.createAgentPassage({ directory: ".passage-test", store:new sdk.MemorySessionStore(),
     connections:["a","b"].map(id=>({id,kind:"observe"}))});
   runtime.registerAgent({kind:"observe",async connect(config){return {
     async inspect(){return {};},async open(){return {id:String(++serial),effective:{},
@@ -216,7 +216,7 @@ it("rechecks the live access policy after a tool was included in the Pi snapshot
     {kind:"tool-calls",calls:[{id:"call",name:"change",arguments:"{}"}]},
     {kind:"text",chunks:["denied"]}]);
   let checks=0,calls=0;
-  const runtime=sdk.createAgentPassage({store:new sdk.MemorySessionStore(),
+  const runtime=sdk.createAgentPassage({ directory: ".passage-test", store:new sdk.MemorySessionStore(),
     getAccess:()=>++checks===1?"read-write":"read-only",
     connections:[{id:"pi",kind:"pi",provider:"fixture",model:"test",api:"openai-completions",
       baseUrl:server.baseUrl,apiKey:"test"}],
@@ -233,7 +233,7 @@ it("rebuilds a live native session when an attributable transcript has an extra 
   let opens=0;
   const transcript:sdk.AgentEvent[]=[];
   const deliveries:unknown[]=[];
-  const runtime=sdk.createAgentPassage({store:new sdk.MemorySessionStore(),connections:[{id:"a",kind:"reader"}]});
+  const runtime=sdk.createAgentPassage({ directory: ".passage-test", store:new sdk.MemorySessionStore(),connections:[{id:"a",kind:"reader"}]});
   runtime.registerAgent({kind:"reader",async connect(){return {
     async inspect(){return {readHistory:true};},
     async readHistory(id){return {sessionId:id,complete:true,events:transcript};},
@@ -262,7 +262,7 @@ it("persists the actual Pi catalog and diffs additions, removals and schema chan
   const dir=await mkdtemp(join(tmpdir(),"passage-catalog-"));
   const server=await startModelServer([{kind:"text",chunks:["one"]},{kind:"text",chunks:["two"]}]);
   const connection={id:"pi",kind:"pi",model:"test",api:"openai-completions",provider:"fixture",apiKey:"test",baseUrl:server.baseUrl};
-  const make=(names:string[],type:string)=>sdk.createAgentPassage({store:join(dir,"s.sqlite"),connections:[connection],
+  const make=(names:string[],type:string)=>sdk.createAgentPassage({ directory: ".passage-test", store:join(dir,"s.sqlite"),connections:[connection],
     tools:{project:names.map(name=>({name,inputSchema:{type:"object",properties:{x:{type}}},execute:()=>name}))}});
   let runtime=make(["old","same"],"string");
   const settings={id:"s",connection:"pi",workspace:dir,access:"read-only" as const};
@@ -286,7 +286,7 @@ it("checks the retained principal and live workspace grant before debug replay a
   const reads: string[] = [];
   let grant: "read-write" | "read-only" = "read-write";
   const make = (principal: string) => {
-    const runtime = sdk.createAgentPassage({projectId:"project",store:join(dir,"s.sqlite"),
+    const runtime = sdk.createAgentPassage({ directory: ".passage-test", projectId:"project",store:join(dir,"s.sqlite"),
       connections:[{id:"source",kind:"reader",principal}],
       getAccess(scope) {
         expect(scope).toMatchObject({projectId:"project",sessionId:"s",connectionId:"source",workspace:dir});
@@ -323,7 +323,7 @@ it("checks the retained principal and live workspace grant before debug replay a
 });
 
 it.each(["failed","cancelled"])("rejects a %s summary in the session workspace",async stopReason=>{
-  const runtime = sdk.createAgentPassage({store:new sdk.MemorySessionStore(),
+  const runtime = sdk.createAgentPassage({ directory: ".passage-test", store:new sdk.MemorySessionStore(),
     connections:[{id:"local",kind:"summary"}]});
   let opens = 0;
   runtime.registerAgent({kind:"summary",async connect(){return {
@@ -364,6 +364,7 @@ it("keeps Pi calls distinct and can reopen SQLite after a failed read-only tool"
   ]);
   let calls = 0;
   const makeSdk = () => sdk.createAgentPassage({
+    directory: ".passage-test",
     store: join(workspace, "read.sqlite"),
     connections: [{ id: "local", kind: "pi", provider: "fixture", model: "test",
       api: "openai-completions", baseUrl: server.baseUrl, apiKey: "fixture" }],

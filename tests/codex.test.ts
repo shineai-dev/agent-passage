@@ -10,6 +10,8 @@ import {
   type CodexAgentConnection,
 } from "../src/adapters/codex.js";
 
+import { bindCodexSection } from "../src/adapters/codex-section.js";
+
 const fixture = resolve("tests/fixtures/codex-app-server.ts");
 const temporaryDirectories: string[] = [];
 
@@ -668,4 +670,94 @@ describe("Codex access and approval policy", () => {
 
     await connection.close();
   });
+});
+it("binds grouped threads by ID on start and again after restart", async () => {
+  const { config, stateFile } = await fixtureContext();
+  const directory = resolve(stateFile, "..");
+  const workspace = resolve("tests");
+  const connect = () => createCodexAdapter().connect({
+    id: "grouped", kind: "codex", ...config,
+    nativeSessions: { mode: "grouped", directory, groupName: "AgentPassage" },
+  });
+  const first = await connect();
+  const state = async () => JSON.parse(await readFile(stateFile, "utf8"));
+  let id: string;
+  try {
+    const thread = await first.open({ workspace });
+    id = thread.id;
+    expect((await state()).threads[id]).toMatchObject({ sectionId: "owned-1", cwd: workspace });
+    await thread.close();
+  } finally {
+    await first.close();
+  }
+  const second = await connect();
+  try {
+    const restored = await second.restore!(id, { workspace });
+    expect((await state()).threads[id].moves).toBe(2);
+    await restored.close();
+    const another = await second.open({ workspace });
+    expect((await state()).threads[another.id].sectionId).toBe("owned-1");
+    await another.close();
+  } finally {
+    await second.close();
+  }
+});
+
+it("rejects grouped opens and releases the writer when move fails", async () => {
+  const { config, stateFile } = await fixtureContext({ rejectMove: true });
+  const connection = await createCodexAdapter().connect({
+    id: "grouped", kind: "codex", ...config,
+    nativeSessions: { mode: "grouped", directory: resolve(stateFile, ".."), groupName: "AgentPassage" },
+  });
+  try {
+    await expect(connection.open({})).rejects.toThrow(/move/i);
+    expect(JSON.parse(await readFile(stateFile, "utf8")).activeWriterId).toBeNull();
+  } finally {
+    await connection.close();
+  }
+});
+
+it("serializes concurrent grouped creators and replaces a deleted section only after a complete list", async () => {
+  const { stateFile } = await fixtureContext();
+  const directory = resolve(stateFile, "..");
+  const sections = new Map<string, string>([["user", "AgentPassage"]]);
+  const moves: unknown[] = [];
+  let created = 0;
+  let release!: () => void;
+  let entered!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  const creating = new Promise<void>(resolve => { entered = resolve; });
+  let broken: "cursor" | "list" | undefined;
+  const request = async (method: string, params: Record<string, unknown>) => {
+    if (method === "threadSection/create") {
+      entered();
+      await waiting;
+      const id = String(++created);
+      sections.set(id, String(params.name));
+      return { section: { id, name: params.name } };
+    }
+    if (method === "threadSection/list") {
+      if (broken === "list") throw new Error("unavailable");
+      if (broken === "cursor") return { data: [], nextCursor: "again" };
+      return { data: Array.from(sections, ([id, name]) => ({ id, name })) };
+    }
+    expect(method).toBe("thread/section/move");
+    moves.push(params.sectionId);
+    return {};
+  };
+  const bind = (thread: string) => bindCodexSection(directory, "AgentPassage", thread, request);
+  const first = bind("first");
+  await creating;
+  const second = bind("second");
+  release();
+  await Promise.all([first, second]);
+  sections.delete("1");
+  broken = "cursor";
+  await expect(bind("third")).rejects.toThrow(/cursor/);
+  broken = "list";
+  await expect(bind("third")).rejects.toThrow(/unavailable/);
+  expect(created).toBe(1);
+  broken = undefined;
+  await bind("third");
+  expect(moves).toEqual(["1", "1", "2"]);
 });

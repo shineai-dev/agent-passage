@@ -12,6 +12,7 @@ const key = { projectId: "default", sessionId: "s" };
 function client(store: SessionStore) {
   const echo = createEchoAgent();
   const sdk = createAgentPassage({
+    directory: ".passage-test",
     store,
     connections: ["a", "b"].map((id) => ({ id, kind: "echo" })),
   });

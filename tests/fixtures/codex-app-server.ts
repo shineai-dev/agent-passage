@@ -3,6 +3,7 @@ import { dirname } from "node:path";
 import { createInterface } from "node:readline";
 
 interface FixtureOptions {
+  rejectMove?: boolean;
   emitContextCompaction?: boolean;
   emitToolStatus?: boolean;
   mcpReadyAfterStatusCalls?: number;
@@ -19,6 +20,8 @@ interface FixtureOptions {
 }
 
 interface StoredThread {
+  moves?: number;
+  sectionId?: string;
   id: string;
   model: string;
   cwd: string;
@@ -34,6 +37,7 @@ interface StoredTurn {
 }
 
 interface FixtureState {
+  sections?: { id: string; name: string }[];
   activeWriterId: string | null;
   nextThread: number;
   nextTurn: number;
@@ -464,6 +468,34 @@ async function handleRequest(message: JsonRpcRequest): Promise<void> {
         nextCursor: null,
       });
       return;
+
+    case "threadSection/create": {
+      const sections = state.sections ??= [];
+      const section = { id: `owned-${sections.length + 1}`, name: String(params.name) };
+      sections.push(section);
+      await saveState();
+      respond(requestId, { section });
+      return;
+    }
+
+    case "threadSection/list":
+      respond(requestId, params.cursor === undefined
+        ? { data: [{ id: "user-group", name: "AgentPassage" }], nextCursor: "more" }
+        : { data: state.sections ?? [], nextCursor: null });
+      return;
+
+    case "thread/section/move": {
+      const thread = state.threads[String(params.threadId)];
+      if (options.rejectMove || !thread || !state.sections?.some(s => s.id === params.sectionId)) {
+        respondError(requestId, -32602, "cannot move thread");
+        return;
+      }
+      thread.sectionId = String(params.sectionId);
+      thread.moves = (thread.moves ?? 0) + 1;
+      await saveState();
+      respond(requestId, {});
+      return;
+    }
 
     case "thread/start": {
       mcpThreadStarts += 1;

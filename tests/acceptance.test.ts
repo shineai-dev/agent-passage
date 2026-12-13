@@ -71,7 +71,7 @@ const config = {
   connections: [{ id: "local", kind: "external" }],
   tools: { project: [tool] },
 };
-const sdk = createAgentPassage(config);
+const sdk = createAgentPassage({ ...config, directory: ".agents" });
 const adapter = {
   kind: "external",
   async connect() {
@@ -225,6 +225,7 @@ it("LearnAll citation and InterviewAll JSON use one project tool invocation", as
   ]);
   let calls = 0;
   const sdk = createAgentPassage({
+    directory: ".passage-test",
     store: new MemorySessionStore(),
     connections: [
       {
@@ -310,6 +311,7 @@ it("A to B to A and five post-compression wire inputs", async () => {
     apiKey: "local",
   };
   const sdk = createAgentPassage({
+    directory: ".passage-test",
     projectId: key.projectId,
     store,
     connections: [pi],

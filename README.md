@@ -8,7 +8,7 @@
 | 你要做什么 | 从这里开始 |
 | --- | --- |
 | 安装后验证包能用 | [安装](#安装) · [无密钥示例](#无密钥示例) |
-| 接本机 Agent 或模型 API | [真实连接](#真实连接) · [配置速查](#配置速查) |
+| 接本机 Agent 或模型 API | [真实连接](#真实连接) · [配置速查](#配置速查) · [会话目录](#原生会话目录和分组) |
 | 管理一场长期对话 | [发送与取消](#发送与取消) · [续接与切换](#续接与切换) · [历史压缩和回退](#历史压缩和回退) |
 | 接业务函数、文件和网页 | [工具与权限](#工具与权限) · [直连内置工具](#pi-直连的内置工具) · [联网搜索](#供应商托管的联网搜索) |
 | 接数据库或新 Agent | [存储](#存储) · [扩展后端](#扩展后端) |
@@ -22,7 +22,7 @@
 npm install agent-passage
 ~~~
 
-已有安装包时，也可以执行 `npm install ./agent-passage-0.2.0.tgz`，按实际文件位置替换路径。
+本页介绍 0.3.0 的接口。请用 `npm ls agent-passage` 确认版本。若 npm 上仍为 0.2.0，可从当前源码构建后执行 `npm install ./agent-passage-0.3.0.tgz`。
 
 **从源码构建**时，在 SDK 仓库根目录运行下列 PowerShell 命令。继续在同一窗口切换到应用目录执行 `npm install "$packagePath"`。安装包包含运行代码、声明文件、stdio 桥和文档。
 
@@ -46,6 +46,7 @@ import { randomUUID } from "node:crypto";
 import { createAgentPassage, MemorySessionStore } from "agent-passage";
 
 const sdk = createAgentPassage({
+  directory: "~/.agent-passage-demo",
   projectId: "demo",
   store: new MemorySessionStore(),
 });
@@ -122,6 +123,7 @@ import { randomUUID } from "node:crypto";
 import { createAgentPassage } from "agent-passage";
 
 const sdk = createAgentPassage({
+  directory: "~/.interviewall",
   projectId: "interviewall",
   store: "interview.sqlite",
   connections: [
@@ -174,11 +176,49 @@ const connections = [{
 
 使用 Pi 已收录的 provider 和模型时可以省略 `baseUrl`，协议必须与模型目录匹配。目录外模型需要指定 `baseUrl`，建议显式设置 `api`。只有支持函数调用的模型才能正常使用 SDK 工具。启用托管搜索还要满足下文的协议条件。
 
+## 原生会话目录和分组
+
+从 0.3.0 起，所有 `createAgentPassage` 调用都必须指定 `directory`。建议每个应用使用稳定、仅当前用户可写的目录，例如 `~/.interviewall` 或 `~/.learnall`。支持绝对路径、`~/` 和相对路径。相对路径在初始化时固定。原生 Agent 首次连接时按需创建子目录。
+
+~~~js
+import { createAgentPassage } from "agent-passage";
+
+const sdk = createAgentPassage({
+  directory: "~/.interviewall",
+  projectId: "interviewall",
+  nativeSessions: { mode: "auto", groupName: "AgentPassage" },
+  connections: [
+    { id: "review", kind: "codex" },
+    { id: "coach", kind: "deepseek-harness" },
+  ],
+});
+try {
+  console.log(sdk.getNativeSessionPlan("review"));
+  // { mode: "grouped", directory: ".../.interviewall/codex", groupName: "AgentPassage" }
+} finally {
+  await sdk.close();
+}
+~~~
+
+| 后端 | 默认策略 | 目录用途及边界 |
+| --- | --- | --- |
+| Codex | `grouped` | `codex/thread-section.sqlite` 记录原生 Section ID。保留原登录、配置和原生存储，线程在客户端仍可见。同目录重启会复用分组，用户改名后仍按 ID 识别。丢失映射或删除分组后会创建新组 |
+| CodeBuddy | `isolated` | `codebuddy/` 为配置目录，保留用户主目录。原有插件和自定义设置可能不再加载 |
+| DeepSeek Harness | `isolated` | `deepseek-harness/sessions.patch.yml` 指定 `sessions/`，保留原 Profile 和凭据路径。附件等其他数据可能共享 |
+| agy | `isolated` | `agy/data/` 保存会话、索引和部分应用数据。登录可复用，原 MCP、插件和设置可能需要重新配置 |
+| Pi / 未声明策略的自定义后端 | `shared` | Pi 没有本机 Agent 历史。自定义适配器维持自身行为，SDK 不为其承诺隔离 |
+
+**升级时保留原来的 `store`。** `directory` 不移动 SDK 数据库、不更改文件工具工作区，也不会自动搬迁客户端已有会话。同一根目录内的同类连接共用一个子目录，`projectId` 不分隔原生目录。不同账号需要独立目录时使用不同的 SDK 实例。
+
+省略 `nativeSessions` 即使用上表默认值。`groupName` 只影响新建分组。连接上的 `nativeSessionMode` 覆盖全局 `mode`。显式指定 `shared` 沿用客户端默认存储。指定后端不支持的 `isolated` 或 `grouped` 会报错。分组或目录配置失败时不会自动退回共享。`getNativeSessionPlan(id)` 只查询计划，不启动客户端，也不验证登录。独立目录不保证云端不可见，不提供操作系统级安全隔离。
+
+自定义适配器可声明 `nativeSessionStrategy: "isolated"` 或 `"grouped"`，并在 `connect(config)` 中执行 `config.nativeSessions` 的策略。共享模式下该字段省略。SDK 负责解析路径，适配器负责让创建、恢复、读取与关闭使用同一个存储位置。直接使用底层适配器工厂时不经过 SDK 的自动策略。
+
 ## 配置速查
 
 | 入口 | 字段和默认行为 |
 | --- | --- |
-| `createAgentPassage(options?)` | `projectId` 默认 `"default"`，`store` 默认当前目录的 `agent-passage.sqlite`。可选 `connections`、`tools`、`getAccess`、`operations`、`summarize` |
+| `createAgentPassage(options)` | 必填 `directory`。`projectId` 默认 `"default"`，`store` 默认当前目录的 `agent-passage.sqlite`。可选 `nativeSessions`、`connections`、`tools`、`getAccess`、`operations`、`summarize` |
 | `sdk.registerAgent(adapter)` | 按唯一 `kind` 注册。内置五种已自动注册，重复注册会失败 |
 | `sdk.registerConnection(config)` | `id` 和 `kind` 必填。可在初始化时批量提供。连接 ID 在该 SDK 实例内唯一。两种注册方法均返回 SDK |
 | `sdk.openSession(options)` | 必填 `id` 和 `connection`。可选 `workspace`、`model`、`access`、`tools`、`mcpServers`。会话值优先于连接的同名工作区、模型和访问级别。返回的句柄可读 `id`、`connection` |
@@ -253,7 +293,7 @@ SDK 根据有效回执和可核实的原生历史决定复用、恢复后补发�
 
 ### 注册业务工具
 
-`createAgentPassage({ tools })` 影响该实例的所有会话。`openSession({ ..., tools })` 或 `await session.addTools(tools)` 只影响该业务会话。下例接入一个只读的项目工具，假定应用已打开 `session`。宿主从 SDK 传入的会话 ID 选择数据，避免让模型指定另一个用户的业务 ID。
+`createAgentPassage({ directory, tools })` 影响该实例的所有会话。`openSession({ ..., tools })` 或 `await session.addTools(tools)` 只影响该业务会话。下例接入一个只读的项目工具，假定应用已打开 `session`。宿主从 SDK 传入的会话 ID 选择数据，避免让模型指定另一个用户的业务 ID。
 
 ```js
 const scores = new Map([["interview-7", 7]]);

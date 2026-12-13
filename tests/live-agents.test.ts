@@ -109,6 +109,7 @@ const first = tool("get_receipt"),
   second = tool("new_receipt");
 const create = () =>
   createAgentPassage({
+    directory: join(database, "..", "agents"),
     projectId: "probe",
     store: database,
     connections: [{ id: kind, kind }],

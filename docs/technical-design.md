@@ -2,12 +2,23 @@
 
 2026-12-03 · 已审阅，作为首版实施依据。产品范围见[原始需求](requirements.md)，开发顺序与验证方式见[实施计划](superpowers/plans/2026-12-03-agent-passage-v1.md)。下文的方法名和默认并发行为是本次设计建议。
 
+## 原生会话存储与分组（0.3.0）
+
+全局入口要求应用提供 `directory`。用户目录前缀 `~/` 在创建 SDK 时展开，相对路径以当时的工作目录为基准。推荐 `~/.应用名`，每个 Agent 按 `kind` 获得一个固定子目录。应用需要隔离不同账号或业务时分别指定根目录。SDK 业务数据库与原生目录独立配置。
+
+默认 `auto` 选择适配器已验证的持久化方式。Codex 共享登录和原生历史，用 `codex/thread-section.sqlite` 保存分组 ID。创建或恢复线程时按 ID 分页检查，必要时新建分组并移动线程。名称只在创建时使用，不能按同名认领其他分组。原生 RPC 和本地 SQLite 之间没有分布式事务，进程中断可能遗留空组或未归组线程。
+
+CodeBuddy 只设置子进程的 `CODEBUDDY_CONFIG_DIR`。DeepSeek Harness 通过 `--patch` 只替换 `session-persistence-jsonl.config.root`。agy 的 `--gemini-dir` 指向专属子目录，`--app-data-dir` 传相对名称 `data`。禁止改变真实工作区或复制认证数据。隔离不保证附件、账号、长期记忆、云端同步和日志完全分离。
+
+所有后续 Agent 都要评估上述取舍并记录能力。分组和独立存储是不同的保证。显式要求不可满足时直接报错。连接策略随连接身份参与绑定核对，主对话、跨后端恢复、重建、摘要和调试读取使用同一配置。切换目录不会迁移原生会话，SDK 仍按已有恢复规则处理有效历史和未决操作。使用者可显式选择 `shared`，保留默认客户端存储。
+
 ## 应用怎样调用
 
 Node.js 应用在启动时建立 SDK 并注册连接。可选的 `tools` 配置接收两组工具：`builtin` 向 SDK 自带的基础工具列表追加工具，`project` 注册业务工具。打开会话时可以用相同结构补充该会话专用的工具。示例中的函数和工作区由宿主应用提供。
 
 ```ts
 const sdk = createAgentPassage({
+  directory: "~/.interviewall",
   store: "interviews.sqlite",
   connections,
   tools: { builtin: [searchPdf], project: [getJobDescription] },
@@ -149,10 +160,10 @@ MCP 调用还需要归属于发起它的轮次。优先使用适配器可验证�
 `store` 接受文件名或 `SessionStore` 实例。省略时建议在当前工作目录打开 `agent-passage.sqlite`。传入文件名或路径时，SDK 打开或创建对应的 SQLite 数据库，相对路径以初始化时的工作目录为准。传入实例时，所有持久化和调试查询均使用该实例。以下示例是同一应用可选择的两种配置。
 
 ```ts
-const localSdk = createAgentPassage({ connections, store: "interviews.sqlite" })
+const localSdk = createAgentPassage({ directory: "~/.interviewall", connections, store: "interviews.sqlite" })
 
 const appStore: SessionStore = new ApplicationSessionStore(db)
-const appSdk = createAgentPassage({ connections, store: appStore })
+const appSdk = createAgentPassage({ directory: "~/.interviewall", connections, store: appStore })
 ```
 
 ### SessionStore 契约

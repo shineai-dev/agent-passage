@@ -538,4 +538,7 @@ input.on("line", (line: string) => {
   }
 });
 
+if (process.argv.includes("--record-storage")) {
+  log({type:"storage", args:process.argv.slice(2), directory:process.env.CODEBUDDY_CONFIG_DIR});
+}
 log({ pid: process.pid, type: "start" });

@@ -1,3 +1,4 @@
+import { scopeCommand } from "./native-storage.js";
 import { isAbsolute, resolve as resolvePath } from "node:path";
 
 import type {
@@ -501,7 +502,7 @@ class AcpConnection implements AgentConnection {
   private readonly sessions = new Map<string, AcpNativeSession>();
   private readonly supportedAccess: ReadonlySet<AgentAccess>;
 
-  constructor(config: AcpAdapterConfig) {
+  constructor(config: AcpAdapterConfig, private readonly plan?: AgentConnectionConfig["nativeSessions"]) {
     this.adapterConfig = config;
     this.requestTimeoutMs = config.requestTimeoutMs ?? 90_000;
     this.supportedAccess = new Set(config.supportedAccess ?? []);
@@ -872,7 +873,7 @@ class AcpConnection implements AgentConnection {
     if (!command.executable.trim()) {
       throw new Error("ACP command executable must not be empty.");
     }
-    return command;
+    return scopeCommand(this.adapterConfig.kind, command, this.plan);
   }
 
   private prepareOptions(options: NativeSessionOptions): {
@@ -1001,11 +1002,10 @@ class AcpConnection implements AgentConnection {
 }
 
 export function createAcpAdapter(config: AcpAdapterConfig): AgentAdapter {
-  const connection = (): AgentConnection => new AcpConnection(config);
   return {
     kind: config.kind,
-    async connect(_config: AgentConnectionConfig) {
-      return connection();
+    async connect(connection: AgentConnectionConfig) {
+      return new AcpConnection(config, connection.nativeSessions);
     },
   };
 }

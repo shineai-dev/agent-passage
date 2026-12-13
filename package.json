@@ -1,6 +1,6 @@
 {
   "name": "agent-passage",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "TypeScript SDK for persistent sessions across ACP agents, Codex and LLM APIs with MCP tools, SQLite and context compaction.",
   "license": "Apache-2.0",
   "author": "shineai-dev",
@@ -13,8 +13,18 @@
     "url": "https://github.com/shineai-dev/agent-passage/issues"
   },
   "keywords": [
-    "ai-agent", "agent-client-protocol", "acp", "model-context-protocol", "mcp",
-    "codex", "llm", "typescript", "nodejs", "sqlite", "session-management", "context-compaction"
+    "ai-agent",
+    "agent-client-protocol",
+    "acp",
+    "model-context-protocol",
+    "mcp",
+    "codex",
+    "llm",
+    "typescript",
+    "nodejs",
+    "sqlite",
+    "session-management",
+    "context-compaction"
   ],
   "publishConfig": {
     "access": "public",

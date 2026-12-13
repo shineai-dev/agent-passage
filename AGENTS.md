@@ -57,6 +57,14 @@ git diff --check
 
 ## 必须保留的设计约束
 
+### 所有 Agent 的原生会话存储
+
+1. 创建 SDK 必须传 `directory`，推荐每个应用使用稳定的私有目录，如 `~/.interviewall`。统一解析根路径，按 `<directory>/<kind>` 分配子目录。不得用连接 ID、模型名、业务输入拼路径。此目录管理 Agent 数据或分组绑定。保持真实 `workspace`、ACP `cwd`、业务 `projectId` 和 `store` 各自的含义。
+2. 新增 Agent 时先验证跨进程恢复原生 ID 和历史内容，再选择隔离方式。优先只改会话存储，其次使用能保留登录的独立配置目录，再考虑客户端原生分组。分组可见，不能声称隐藏。禁止用临时会话、删除历史、归档或把业务工作区改为配置目录代替持久化隔离。
+3. 当前默认策略为 Codex 原生 Section，CodeBuddy 独立配置目录，DSH 仅覆盖会话日志，agy 使用独立数据目录。不得修改全局配置、复制凭据或改宿主进程环境。先检查登录、模型、Skills、MCP、长期记忆、附件和索引的实际共享范围。记录每个适配器的限制。
+4. SDK 层通过 `getNativeSessionPlan` 解析策略，适配器负责执行。自定义适配器可声明 `nativeSessionStrategy`，在 `connect` 消费 SDK 提供的 `config.nativeSessions`。明确要求的能力不可用时必须报错。主会话、恢复、重建、独立摘要和调试读取遵循相同策略。存储位置或模式变化时不得盲用原生 ID。
+5. 修改时核对 `src/adapters/native-storage.ts`、`codex-section.ts`、`src/sdk.ts`，回归 `tests/native-storage.test.ts` 和各协议测试。分开验证同目录重开、异目录隔离、默认客户端可见性、工作区不变以及凭据复用。仅恢复同 ID 无法证明原生历史完整。同步更新 README 与技术设计。
+
 ### 会话与交付
 
 1. 本地身份为 `(projectId, sessionId)`。同一业务会话按 `connection.id` 分别绑定原生 ID。切换后端不分裂业务历史。`kind` 是适配器类型，不是绑定键。

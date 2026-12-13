@@ -21,7 +21,23 @@ export interface AgentToolSet {
   project?: readonly AgentTool[];
 }
 
+export type NativeSessionMode = "auto" | "isolated" | "grouped" | "shared";
+
+export interface NativeSessionPreferences {
+  mode?: NativeSessionMode;
+  groupName?: string;
+}
+
+export interface NativeSessionPlan {
+  readonly mode: Exclude<NativeSessionMode, "auto">;
+  readonly directory: string;
+  readonly groupName: string;
+}
+
 export interface AgentConnectionConfig {
+  nativeSessionMode?: NativeSessionMode;
+  /** Set by the SDK for adapters, never supplied by applications. */
+  readonly nativeSessions?: NativeSessionPlan;
   id: string;
   kind: string;
   [key: string]: unknown;
@@ -174,6 +190,7 @@ export interface AgentConnection {
 }
 
 export interface AgentAdapter {
+  readonly nativeSessionStrategy?: "isolated" | "grouped";
   kind: string;
   connect(config: AgentConnectionConfig): Promise<AgentConnection>;
 }
