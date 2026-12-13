@@ -5,16 +5,25 @@
 [![npm](https://img.shields.io/npm/v/agent-passage)](https://www.npmjs.com/package/agent-passage)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://www.apache.org/licenses/LICENSE-2.0)
 
-一个嵌入 Node.js 应用的 TypeScript ESM SDK。应用每轮只传一条消息。AgentPassage 保存业务历史，按需恢复或重建底层会话，处理工具调用、取消、上下文压缩和后端切换。
+**AgentPassage 是一个 Node.js SDK，把不同 AI Agent 的调用方式统一为一个 TypeScript 接口 `AgentSession`。**
 
-| 你要做什么 | 从这里开始 |
-| --- | --- |
-| 安装后验证包能用 | [安装](#快速开始) · [无密钥示例](#无密钥示例) |
-| 接本机 Agent 或模型 API | [真实连接](#真实连接) · [配置速查](#配置速查) · [会话目录](#原生会话目录和分组) |
-| 管理一场长期对话 | [发送与取消](#发送与取消) · [续接与切换](#续接与切换) · [历史压缩和回退](#历史压缩和回退) |
-| 接业务函数、文件和网页 | [工具与权限](#工具与权限) · [直连内置工具](#pi-直连的内置工具) · [联网搜索](#供应商托管的联网搜索) |
-| 接数据库或新 Agent | [存储](#存储) · [扩展后端](#扩展后端) |
-| 处理异常 | [请求重试与副作用](#请求重试与副作用) · [调试与排错](#调试与排错) · [验证](#验证) |
+打开会话时选择一个后端，之后业务代码统一用 `session.send()` 发送消息、`session.cancel()` 取消请求、`session.query()` 查询对话。
+
+SDK 在应用进程内运行，通过 **Agent Client Protocol（ACP）** 对接 CodeBuddy、DeepSeek Harness 和 agy CLI，通过 **app-server** 对接 Codex。它负责启动客户端、收发协议消息，并统一处理流式回复和权限请求。
+
+```text
+你的应用
+    │  sdk.openSession({ id, connection }) → session.send(message)
+    ▼
+AgentPassage
+    ├── Agent Client Protocol (ACP) ── CodeBuddy · DeepSeek Harness · agy CLI
+    ├── Codex app-server ───────────── Codex
+    └── Pi ─────────────────────────── 直连模型 API
+```
+
+例如，先让 CodeBuddy 写一份方案，再让 Codex 在同一段对话里评审。应用只需保留会话 `id`，切换 `connection`，发出追问。AgentPassage 会分别维护每个后端的原生会话 ID，并按需补齐上下文。
+
+每个 Agent 仍可使用自己的工具。如果还需要查询订单等业务能力，应用只需把 `lookupOrder` 注册一次为[项目工具](#注册业务工具)。SDK 通过 Model Context Protocol（MCP）把工具提供给 Agent，直连模型 API 时则使用函数调用。
 
 ## 快速开始
 
@@ -24,19 +33,25 @@
 npm install agent-passage
 ~~~
 
-本机已安装并登录 Codex 时，将下面代码保存为 `chat.mjs`，运行 `node chat.mjs`。每次运行都会续接同一会话，真实调用可能产生费用。也可以直接运行[无密钥示例](#无密钥示例)。
+在本机安装并登录 CodeBuddy 或 Codex，至少准备一个即可。将下面代码保存为 `chat.mjs`。每次运行只调用一个 Agent，可能产生费用。如果想先离线体验，可以直接运行[无密钥示例](#无密钥示例)。
 
 ~~~js
 import { createAgentPassage } from "agent-passage";
 
+const [connection, message] = process.argv.slice(2);
+if (!connection || !message) throw new Error('用法：node chat.mjs <buddy|codex> "消息"');
+
 const sdk = createAgentPassage({
   directory: "~/.agent-passage-demo",
-  connections: [{ id: "local", kind: "codex" }],
+  connections: [
+    { id: "buddy", kind: "codebuddy" },
+    { id: "codex", kind: "codex" },
+  ],
 });
 
 try {
-  const session = await sdk.openSession({ id: "demo", connection: "local" });
-  const reply = await session.send("给一个新项目起个名字。", {
+  const session = await sdk.openSession({ id: "demo", connection });
+  const reply = await session.send(message, {
     onPermissionRequest: () => "deny",
   });
   console.log(reply.text);
@@ -45,7 +60,27 @@ try {
 }
 ~~~
 
+在同一个目录里依次运行下面两条命令。如果只装了一个客户端，两次都使用它的连接名即可。
+
+```sh
+node chat.mjs buddy "用两句话写一份阅读应用的产品方案。"
+node chat.mjs codex "刚才那份方案最大的风险是什么？"
+```
+
+第二次运行时，应用重新打开 `demo`，只传入追问。切换后端可能会把历史消息和工具结果发送给另一家服务商，请先确认有权分享这些数据。
+
 `directory` 用于 Agent 数据或分组绑定。SDK 的 SQLite 数据库默认保存在工作目录的 `agent-passage.sqlite`，可用 `store` 指定其他路径。Codex 对话在客户端的专用分组里仍然可见。
+
+### 按任务查找
+
+| 你要做什么 | 从这里开始 |
+| --- | --- |
+| 安装后验证包能用 | [安装](#快速开始) · [无密钥示例](#无密钥示例) |
+| 接本机 Agent 或模型 API | [真实连接](#真实连接) · [配置速查](#配置速查) · [会话目录](#原生会话目录和分组) |
+| 管理一场长期对话 | [发送与取消](#发送与取消) · [续接与切换](#续接与切换) · [历史压缩和回退](#历史压缩和回退) |
+| 接业务函数、文件和网页 | [工具与权限](#工具与权限) · [直连内置工具](#pi-直连的内置工具) · [联网搜索](#供应商托管的联网搜索) |
+| 接数据库或新 Agent | [存储](#存储) · [扩展后端](#扩展后端) |
+| 处理异常 | [请求重试与副作用](#请求重试与副作用) · [调试与排错](#调试与排错) · [验证](#验证) |
 
 ## 安装说明
 
@@ -143,7 +178,7 @@ try {
 
 ### 本机 Agent
 
-安装并登录目标客户端，确保 SDK 所在的进程能够启动它。以下示例使用 CodeBuddy，保存为 `chat.mjs` 后运行 `node chat.mjs`。再次运行会续接同一业务会话并开始新一轮。真实调用可能产生费用。
+安装并登录目标客户端，确保 SDK 所在的进程能够启动它。以下示例使用 CodeBuddy，保存为 `interview.mjs` 后运行 `node interview.mjs`。再次运行会续接同一业务会话并开始新一轮。真实调用可能产生费用。
 
 ```js
 import { randomUUID } from "node:crypto";

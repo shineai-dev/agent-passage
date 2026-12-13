@@ -5,9 +5,25 @@
 [![npm](https://img.shields.io/npm/v/agent-passage)](https://www.npmjs.com/package/agent-passage)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://www.apache.org/licenses/LICENSE-2.0)
 
-Keep one conversation across local coding agents and model APIs. Send only the next message. AgentPassage stores the history and decides whether to reuse a native session, resume it, or rebuild its context when you switch backends.
+**AgentPassage is a Node.js SDK that gives your app one TypeScript interface for multiple AI agents.**
 
-Use **CodeBuddy, DeepSeek Harness, agy CLI, Codex**, or a **model API through Pi** from a Node.js application. Register a business tool once and expose it through MCP to agents and through structured function calls to models. The SDK runs in your process.
+Choose an agent when you open a session. You get an `AgentSession` with the same `session.send()`, `session.cancel()`, and `session.query()` methods across all backends.
+
+The SDK runs inside your application. It launches local agents and talks to CodeBuddy, DeepSeek Harness, and agy CLI over the **Agent Client Protocol (ACP)**. It uses **app-server** for Codex. Both paths expose the same streaming events and permission callbacks.
+
+```text
+Your application
+    │  sdk.openSession({ id, connection }) → session.send(message)
+    ▼
+AgentPassage
+    ├── Agent Client Protocol (ACP) ── CodeBuddy · DeepSeek Harness · agy CLI
+    ├── Codex app-server ───────────── Codex
+    └── Pi ─────────────────────────── Direct model APIs
+```
+
+For example, CodeBuddy can draft a proposal and Codex can review it in the same conversation. Keep the session `id`, switch the `connection`, and send the follow-up question. AgentPassage tracks each backend's native session ID and supplies the history it needs.
+
+Each agent keeps its own tools. To add an application function such as `lookupOrder`, register it once as a [project tool](#register-application-tools). AgentPassage exposes it to agents through the Model Context Protocol (MCP) and to direct model APIs through function calling.
 
 ## Quick start
 
@@ -17,19 +33,25 @@ Install the package in a Node.js **22.19+** project that uses ESM (`.mjs` or `"t
 npm install agent-passage
 ```
 
-With Codex installed and signed in, save this as `chat.mjs` and run `node chat.mjs`. Each run adds a turn to the same conversation and may incur charges. To try it offline, skip to the [example without credentials](#example-without-credentials).
+Install and sign in to at least one of CodeBuddy or Codex. Save the following as `chat.mjs`. Each invocation uses one agent and may incur charges. For a local test without a client or API key, use the [offline example](#example-without-credentials).
 
 ~~~js
 import { createAgentPassage } from "agent-passage";
 
+const [connection, message] = process.argv.slice(2);
+if (!connection || !message) throw new Error('Usage: node chat.mjs <buddy|codex> "message"');
+
 const sdk = createAgentPassage({
   directory: "~/.agent-passage-demo",
-  connections: [{ id: "local", kind: "codex" }],
+  connections: [
+    { id: "buddy", kind: "codebuddy" },
+    { id: "codex", kind: "codex" },
+  ],
 });
 
 try {
-  const session = await sdk.openSession({ id: "demo", connection: "local" });
-  const reply = await session.send("Suggest a name for a new project.", {
+  const session = await sdk.openSession({ id: "demo", connection });
+  const reply = await session.send(message, {
     onPermissionRequest: () => "deny",
   });
   console.log(reply.text);
@@ -37,6 +59,15 @@ try {
   await sdk.close();
 }
 ~~~
+
+Run both commands from the same directory. If you have only one client, use its connection name for both turns.
+
+```sh
+node chat.mjs buddy "Draft a two-sentence proposal for a reading app."
+node chat.mjs codex "What is the biggest risk in that proposal?"
+```
+
+Your app reopens `demo` and supplies only the follow-up question. The SDK may forward prior messages and tool results to the new provider. Switch only when you can share that data.
 
 `directory` stores agent data or group bindings. The SDK's SQLite database defaults to `agent-passage.sqlite` in the working directory. Set `store` to choose a different path. Codex threads remain visible in a dedicated group.
 
@@ -147,7 +178,7 @@ The example prints `Round one is complete.`, followed by `Revised round two` and
 
 ### Local agents
 
-Install the client and sign in. Make sure the process running the SDK can launch the client. Save the CodeBuddy example below as `chat.mjs` and run `node chat.mjs`. Each subsequent run resumes the same application session and starts a new turn. Live calls may incur charges.
+Install the client and sign in. Make sure the process running the SDK can launch the client. Save the CodeBuddy example below as `interview.mjs` and run `node interview.mjs`. Each subsequent run resumes the same application session and starts a new turn. Live calls may incur charges.
 
 ```js
 import { randomUUID } from "node:crypto"
