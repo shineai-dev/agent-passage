@@ -15,9 +15,9 @@ afterEach(() => { for (const root of roots.splice(0)) rmSync(root, {recursive:tr
 
 it("requires an explicit directory and expands home without using the workspace", async () => {
   for (const directory of [undefined, " ", "~user/foo"]) {
-    expect(() => createAgentPassage({directory:directory!,store:new MemorySessionStore()})).toThrow(/directory/);
+    expect(() => createAgentPassage({ autoDetect: false,directory:directory!,store:new MemorySessionStore()})).toThrow(/directory/);
   }
-  const sdk = createAgentPassage({directory:"~/.interview-demo",store:new MemorySessionStore()});
+  const sdk = createAgentPassage({ autoDetect: false,directory:"~/.interview-demo",store:new MemorySessionStore()});
   for (const kind of ["codex","codebuddy","deepseek-harness","agy","pi"]) {
     sdk.registerConnection({id:kind,kind,workspace:temp()});
     expect(sdk.getNativeSessionPlan(kind)).toEqual({
@@ -30,7 +30,7 @@ it("requires an explicit directory and expands home without using the workspace"
 
 it("propagates a scoped directory to custom agents, rejecting unsafe names and unsupported policies", async () => {
   const directory=temp();
-  const sdk=createAgentPassage({directory,store:new MemorySessionStore()});
+  const sdk=createAgentPassage({ autoDetect: false,directory,store:new MemorySessionStore()});
   sdk.registerAgent({kind:"custom",nativeSessionStrategy:"isolated",async connect(config){
     expect(config.nativeSessions?.directory).toBe(join(directory,"custom"));
     expect(existsSync(join(directory,"custom"))).toBe(true);
@@ -73,7 +73,7 @@ it.each(["codebuddy", "deepseek-harness", "agy"])("applies %s storage to real AC
     executable: process.execPath,
     args: ["--experimental-strip-types", join(import.meta.dirname,"fixtures","acp-agent.ts"), "--record-storage", "--log="+log],
   };
-  const sdk = createAgentPassage({
+  const sdk = createAgentPassage({ autoDetect: false,
     directory, store: new MemorySessionStore(),
     connections: [{id:"local", kind, adapterOptions:{command}}],
   });

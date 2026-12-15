@@ -56,7 +56,7 @@ function fixtureCommand(logFile: string): AcpProcessCommand {
 }
 
 function isolatedSdk(projectId: string) {
-  return createAgentPassage({
+  return createAgentPassage({ autoDetect: false,
     directory: ".passage-test",
     projectId,
     store: new MemorySessionStore(),
@@ -121,6 +121,7 @@ describe("acpContract", () => {
         kind: "team-acp",
       });
       await expect(connection.inspect()).resolves.toMatchObject({
+        agentVersion: "1.0.0",
         listSessions: true,
         mcp: "session",
         readHistory: true,
@@ -180,6 +181,55 @@ describe("acpContract", () => {
     }
   });
 
+  it("closes the inspecting process while initialize is pending", async () => {
+    const directory = await temporaryWorkspace();
+    const log = join(directory, "inspect.log");
+    const command = fixtureCommand(log);
+    const adapter = createAcpAdapter({
+      command: { ...command, args: [...(command.args ?? []), "--stall-initialize"] },
+      kind: "fixture",
+    });
+    const connection = await adapter.connect({ id: "inspect", kind: "fixture" });
+    const inspection = expect(connection.inspect()).rejects.toThrow();
+    try {
+      await waitFor(async () => (await readLog(log)).some(e => e.type === "initialize"), "initialize");
+      const start = (await readLog(log)).find(e => e.type === "start");
+      await connection.close();
+      await inspection;
+      expect(typeof start?.pid).toBe("number");
+      expect(processExists(Number(start?.pid))).toBe(false);
+    } finally {
+      await connection.close();
+    }
+  });
+
+  it("reads legacy models and honors a later empty config update", async () => {
+    const directory = await temporaryWorkspace();
+    const log = join(directory, "legacy.log");
+    const command = fixtureCommand(log);
+    const adapter = createAcpAdapter({
+      command: { ...command, args: [...(command.args ?? []), "--legacy-models"] },
+      kind: "fixture",
+    });
+    const connection = await adapter.connect({ id: "legacy", kind: "fixture" });
+    try {
+      const session = await connection.open({ workspace: directory });
+      expect(await session.listModels?.()).toEqual({
+        status: "available", source: "session", currentModelId: "old",
+        models: [{ id: "old", name: "Older model" }],
+      });
+      for await (const event of session.run(
+        { message: "clear model options", requestId: "clear-options" }, {}, new AbortController().signal,
+      )) {
+        expect(event.type).toBe("turn-end");
+      }
+      expect(await session.listModels?.()).toEqual({ status: "unsupported", models: [] });
+      expect((await readLog(log)).filter(e => e.type === "session/new")).toHaveLength(1);
+    } finally {
+      await connection.close();
+    }
+  });
+
   it("uses dynamic model option IDs and preserves the native default", async () => {
     const directory = await temporaryWorkspace();
     const logFile = join(directory, "models.log");
@@ -201,6 +251,16 @@ describe("acpContract", () => {
         workspace: directory,
       });
       expect(selected.effective.model).toBe("dynamic-beta");
+      expect(await selected.listModels?.()).toEqual({
+        status: "available",
+        source: "session",
+        currentModelId: "dynamic-beta",
+        models: [
+          { id: "fixture-native-default", name: "Native default" },
+          { id: "dynamic-alpha", name: "Dynamic Alpha" },
+          { id: "dynamic-beta", name: "Dynamic Beta" },
+        ],
+      });
 
       await expect(
         connection.open({ model: "not-advertised", workspace: directory }),

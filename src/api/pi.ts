@@ -51,6 +51,7 @@ import type {
   SessionCapabilities,
   TurnHost,
 } from "../adapters/types.js";
+import type { ModelCatalog } from "../discovery.js";
 
 export type PiChatApi =
   | "anthropic-messages"
@@ -65,7 +66,7 @@ export type PiChatApi =
   | "pi-messages";
 
 export interface PiConnectionConfig extends AgentConnectionConfig {
-  kind: "pi";
+  kind: typeof PI_KIND;
   webSearch?: boolean;
   provider?: string;
   providerId?: string;
@@ -162,9 +163,13 @@ const PI_CHAT_APIS = new Set<PiChatApi>([
   "pi-messages",
 ]);
 
+export const PI_KIND = "pi" as const;
+
 export function createPiAdapter(): AgentAdapter {
   return {
-    kind: "pi",
+    kind: PI_KIND,
+    protocol: "api",
+    type: "api",
     async connect(config: AgentConnectionConfig): Promise<AgentConnection> {
       return new PiAgentConnection(normalizePiConfig(config));
     },
@@ -190,6 +195,43 @@ class PiAgentConnection implements AgentConnection {
       historyReplay: true,
       nativeTools: true,
       directToolExecution: "turn-host",
+    };
+  }
+
+  async listModels(): Promise<ModelCatalog> {
+    this.assertOpen();
+    if (this.#config.baseUrl !== undefined) {
+      return configuredModelCatalog(this.#config, this.#config.baseUrl);
+    }
+
+    const provider = builtinProviders().find(
+      (candidate) => candidate.id === this.#config.providerId,
+    );
+    if (!provider) {
+      throw new PiAdapterError(
+        "unknown-provider",
+        `Pi provider "${this.#config.providerId}" was not found in the built-in catalog.`,
+      );
+    }
+
+    const models = provider
+      .getModels()
+      .filter(
+        (model) =>
+          this.#config.api === undefined ||
+          model.api === this.#config.api,
+      )
+      .map(catalogModel);
+    const defaultModelId =
+      this.#config.modelId !== undefined &&
+      models.some((model) => model.id === this.#config.modelId)
+        ? this.#config.modelId
+        : undefined;
+    return {
+      status: "available",
+      source: "catalog",
+      models,
+      ...(defaultModelId === undefined ? {} : { defaultModelId }),
     };
   }
 
@@ -546,6 +588,59 @@ function normalizePiConfig(config: AgentConnectionConfig): NormalizedPiConfig {
     maxToolSteps,
   };
   return normalized;
+}
+
+function configuredModelCatalog(
+  config: NormalizedPiConfig,
+  baseUrl: string,
+): ModelCatalog {
+  const modelId = config.modelId;
+  if (modelId === undefined) {
+    return {
+      status: "available",
+      source: "configured",
+      models: [],
+    };
+  }
+
+  const builtInModel = findBuiltInModel(config.providerId, modelId);
+  const api = config.api ?? builtInModel?.api ?? "openai-completions";
+  if (!isPiChatApi(api)) {
+    throw new PiAdapterError(
+      "unsupported-api",
+      `Pi API "${api}" is not supported.`,
+    );
+  }
+  const model = createCustomModel(
+    config,
+    modelId,
+    api,
+    baseUrl,
+    builtInModel,
+  );
+  return {
+    status: "available",
+    source: "configured",
+    models: [catalogModel(model)],
+    defaultModelId: modelId,
+  };
+}
+
+function catalogModel(model: Model<Api>) {
+  const contextWindow =
+    Number.isFinite(model.contextWindow) && model.contextWindow > 0
+      ? model.contextWindow
+      : undefined;
+  const maxOutputTokens =
+    Number.isFinite(model.maxTokens) && model.maxTokens > 0
+      ? model.maxTokens
+      : undefined;
+  return {
+    id: model.id,
+    name: model.name,
+    ...(contextWindow === undefined ? {} : { contextWindow }),
+    ...(maxOutputTokens === undefined ? {} : { maxOutputTokens }),
+  };
 }
 
 function createModelSelection(

@@ -1,6 +1,7 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -27,22 +28,64 @@ async function fixtureContext(
   options: Record<string, unknown> = {},
 ): Promise<{
   config: Record<string, unknown>;
+  logFile: string;
   stateFile: string;
 }> {
   const directory = await mkdtemp(resolve(tmpdir(), "codex-adapter-"));
   temporaryDirectories.push(directory);
   const stateFile = resolve(directory, "state.json");
+  const logFile = resolve(directory, "codex.log");
   return {
+    logFile,
     stateFile,
     config: {
       command: process.execPath,
       args: [fixture],
       env: {
-        CODEX_FIXTURE_OPTIONS: JSON.stringify({ ...options, stateFile }),
+        CODEX_FIXTURE_OPTIONS: JSON.stringify({
+          ...options,
+          logFile,
+          stateFile,
+        }),
       },
       toolListChanged: false,
     },
   };
+}
+
+async function readLog(logFile: string): Promise<Record<string, unknown>[]> {
+  try {
+    return (await readFile(logFile, "utf8"))
+      .trim()
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as Record<string, unknown>);
+  } catch {
+    return [];
+  }
+}
+
+async function waitFor(
+  predicate: () => boolean | Promise<boolean>,
+  message: string,
+): Promise<void> {
+  const deadline = Date.now() + 8_000;
+  while (Date.now() < deadline) {
+    if (await predicate()) {
+      return;
+    }
+    await delay(25);
+  }
+  throw new Error(message);
+}
+
+function processExists(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function lookupTool() {
@@ -117,6 +160,195 @@ describe("codexThreadContract", () => {
       await reader.close();
       await session.close();
       await writer.close();
+    }
+  });
+
+  it("lists every cached model page once, deduplicates IDs and preserves inspect", async () => {
+    const { config, logFile } = await fixtureContext({
+      modelPages: [
+        {
+          data: [
+            {
+              description: "Primary model.",
+              displayName: "Alpha",
+              hidden: false,
+              id: "model-alpha",
+              isDefault: true,
+              model: "model-alpha",
+            },
+            {
+              displayName: "Duplicate Alpha",
+              id: "model-alpha",
+              model: "model-alpha",
+            },
+          ],
+          nextCursor: "models-2",
+        },
+        {
+          data: [
+            {
+              description: "Composite model.",
+              displayName: "Beta",
+              hidden: false,
+              id: "model-beta",
+              isDefault: false,
+              model: "model-beta",
+            },
+            {
+              displayName: "Duplicate Alpha",
+              id: "model-alpha",
+              model: "model-alpha",
+            },
+          ],
+          nextCursor: "models-3",
+        },
+        {
+          data: [
+            {
+              displayName: "Gamma",
+              hidden: false,
+              id: "model-gamma",
+              model: "model-gamma",
+            },
+          ],
+          nextCursor: null,
+        },
+      ],
+    });
+    const adapter = createCodexAdapter();
+    const connection = (await adapter.connect({
+      id: "codex-models",
+      kind: "codex",
+      ...config,
+    })) as CodexAgentConnection;
+
+    try {
+      const [catalog, capabilities] = await Promise.all([
+        connection.listModels(),
+        connection.inspect(),
+      ]);
+      expect(catalog).toEqual({
+        status: "available",
+        source: "client",
+        models: [
+          {
+            id: "model-alpha",
+            name: "Alpha",
+            description: "Primary model.",
+          },
+          {
+            id: "model-beta",
+            name: "Beta",
+            description: "Composite model.",
+          },
+          { id: "model-gamma", name: "Gamma" },
+        ],
+        defaultModelId: "model-alpha",
+      });
+      expect(capabilities.models).toEqual([
+        { id: "model-alpha", label: "Alpha" },
+        { id: "model-beta", label: "Beta" },
+        { id: "model-gamma", label: "Gamma" },
+      ]);
+      expect(connection.diagnostics().threadStarts).toEqual([]);
+
+      expect(await connection.listModels()).toEqual(catalog);
+      const requests = (await readLog(logFile)).filter(
+        (entry) => entry.type === "model/list",
+      );
+      expect(requests.map((entry) => entry.cursor)).toEqual([
+        null,
+        "models-2",
+        "models-3",
+      ]);
+    } finally {
+      await connection.close();
+    }
+  });
+
+  it("stops model pagination when the server repeats a cursor", async () => {
+    const { config, logFile } = await fixtureContext({
+      modelPages: [
+        {
+          data: [
+            {
+              displayName: "Alpha",
+              id: "model-alpha",
+              model: "model-alpha",
+            },
+          ],
+          nextCursor: "repeated",
+        },
+        {
+          data: [
+            {
+              displayName: "Beta",
+              id: "model-beta",
+              model: "model-beta",
+            },
+          ],
+          nextCursor: "repeated",
+        },
+      ],
+    });
+    const connection = (await createCodexAdapter().connect({
+      id: "codex-repeated-cursor",
+      kind: "codex",
+      ...config,
+    })) as CodexAgentConnection;
+
+    try {
+      expect(await connection.listModels()).toEqual({
+        status: "available",
+        source: "client",
+        models: [
+          { id: "model-alpha", name: "Alpha" },
+          { id: "model-beta", name: "Beta" },
+        ],
+      });
+      expect(
+        (await readLog(logFile)).filter(
+          (entry) => entry.type === "model/list",
+        ),
+      ).toHaveLength(2);
+    } finally {
+      await connection.close();
+    }
+  });
+
+  it("closes the inspecting process when shutdown interrupts model discovery", async () => {
+    const { config, logFile } = await fixtureContext({
+      stallModelList: true,
+    });
+    const connection = (await createCodexAdapter().connect({
+      id: "codex-inspect-shutdown",
+      kind: "codex",
+      ...config,
+    })) as CodexAgentConnection;
+
+    const inspection = expect(connection.inspect()).rejects.toMatchObject({
+      code: "closed",
+    });
+    try {
+      await waitFor(
+        async () =>
+          (await readLog(logFile)).some(
+            (entry) => entry.type === "model/list",
+          ),
+        "model/list",
+      );
+      const pid = (await readLog(logFile)).find(
+        (entry) => entry.type === "start",
+      )?.pid;
+      expect(typeof pid).toBe("number");
+
+      await connection.close();
+      await inspection;
+      await expect
+        .poll(() => processExists(Number(pid)))
+        .toBe(false);
+    } finally {
+      await connection.close();
     }
   });
 

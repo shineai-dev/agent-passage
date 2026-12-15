@@ -1,6 +1,6 @@
 {
   "name": "agent-passage",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "TypeScript SDK for persistent sessions across ACP agents, Codex and LLM APIs with MCP tools, SQLite and context compaction.",
   "license": "Apache-2.0",
   "author": "shineai-dev",
@@ -43,7 +43,9 @@
     "dist",
     "README.zh-CN.md",
     "CHANGELOG.md",
-    "docs/verification.md"
+    "docs/verification.md",
+    "docs/integration.md",
+    "docs/integration.zh-CN.md"
   ],
   "sideEffects": false,
   "engines": {

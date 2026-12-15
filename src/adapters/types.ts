@@ -167,6 +167,7 @@ export interface NativeTranscript {
 }
 
 export interface NativeSession {
+  listModels?(): Promise<import("../discovery.js").ModelCatalog>;
   id: string;
   effective: SessionCapabilities;
   run(
@@ -178,6 +179,7 @@ export interface NativeSession {
 }
 
 export interface AgentConnection {
+  listModels?(): Promise<import("../discovery.js").ModelCatalog>;
   inspect(): Promise<AgentCapabilities>;
   open(options: NativeSessionOptions): Promise<NativeSession>;
   restore?(
@@ -190,7 +192,12 @@ export interface AgentConnection {
 }
 
 export interface AgentAdapter {
+  readonly displayName?: string;
+  readonly protocol?: string;
+  readonly type?: "local" | "api";
+  readonly sessionModels?: boolean;
+  detect?(context: import("../discovery.js").AgentDetectContext): Promise<import("../discovery.js").DetectionReport>;
   readonly nativeSessionStrategy?: "isolated" | "grouped";
-  kind: string;
+  readonly kind: string;
   connect(config: AgentConnectionConfig): Promise<AgentConnection>;
 }

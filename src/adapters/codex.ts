@@ -1,8 +1,10 @@
+import { inspectAdapter } from "../discovery.js";
 import { createHash } from "node:crypto";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
 import { isAbsolute, resolve } from "node:path";
 
+import type { ModelCatalog } from "../discovery.js";
 import { bindCodexSection } from "./codex-section.js";
 
 import type {
@@ -1155,9 +1157,13 @@ export class CodexAgentConnection implements AgentConnection {
   }
 
   async inspect(): Promise<AgentCapabilities> {
+    this.#assertOpen();
     const version = await this.#initialize();
     const models = await this.#models();
+    this.#assertOpen();
     return {
+      // The full user agent also includes OS details.
+      agentVersion: version?.match(/\b\d+\.\d+\.\d+(?:[-+][\w.-]+)?/)?.[0] ?? "",
       accessModes: ["read-only", "read-write"],
       diagnostics: this.diagnostics(),
       listSessions: true,
@@ -1173,6 +1179,43 @@ export class CodexAgentConnection implements AgentConnection {
       restore: true,
       toolListChanged: this.#toolListChanged,
       version,
+    };
+  }
+
+  async listModels(): Promise<ModelCatalog> {
+    this.#assertOpen();
+    await this.#initialize();
+    const models = await this.#models();
+    this.#assertOpen();
+
+    let defaultModelId: string | undefined;
+    const catalog = models.flatMap((model) => {
+      const id = readString(model, "id") ?? readString(model, "model");
+      if (!id) {
+        return [];
+      }
+      if (
+        defaultModelId === undefined &&
+        readBoolean(model, "isDefault") === true
+      ) {
+        defaultModelId = id;
+      }
+      const name =
+        readString(model, "displayName") ?? readString(model, "name") ?? id;
+      const description = readString(model, "description");
+      return [
+        {
+          id,
+          name,
+          ...(description ? { description } : {}),
+        },
+      ];
+    });
+    return {
+      status: "available",
+      source: "client",
+      models: catalog,
+      ...(defaultModelId ? { defaultModelId } : {}),
     };
   }
 
@@ -1693,10 +1736,42 @@ export class CodexAgentConnection implements AgentConnection {
 
   async #models(): Promise<readonly Record<string, unknown>[]> {
     this.#modelsPromise ??= (async () => {
-      const response = asRecord(await this.request("model/list", {}));
-      return (Array.isArray(response?.data) ? response.data : []).filter(
-        (value): value is Record<string, unknown> => Boolean(asRecord(value)),
-      );
+      const models: Record<string, unknown>[] = [];
+      const seenModelIds = new Set<string>();
+      const seenCursors = new Set<string>();
+      let cursor: string | undefined;
+      do {
+        const response = asRecord(
+          await this.request("model/list", {
+            limit: 100,
+            ...(cursor === undefined ? {} : { cursor }),
+          }),
+        );
+        const data = Array.isArray(response?.data) ? response.data : [];
+        for (const value of data) {
+          const model = asRecord(value);
+          if (!model) {
+            continue;
+          }
+          const id = readString(model, "id") ?? readString(model, "model");
+          if (!id || seenModelIds.has(id)) {
+            continue;
+          }
+          seenModelIds.add(id);
+          models.push(model);
+        }
+        const nextCursor =
+          typeof response?.nextCursor === "string" && response.nextCursor
+            ? response.nextCursor
+            : undefined;
+        if (!nextCursor || seenCursors.has(nextCursor)) {
+          break;
+        }
+        // A repeated or cyclic cursor must not spin discovery forever.
+        seenCursors.add(nextCursor);
+        cursor = nextCursor;
+      } while (true);
+      return models;
     })();
     return this.#modelsPromise;
   }
@@ -2114,11 +2189,17 @@ export class CodexAgentConnection implements AgentConnection {
   }
 }
 
+export const CODEX_KIND = "codex" as const;
+
 export function createCodexAdapter(
   options: CodexAdapterOptions = {},
 ): AgentAdapter {
   return {
-    kind: "codex",
+    kind: CODEX_KIND,
+    displayName: "Codex",
+    protocol: "app-server",
+    type: "local",
+    detect(context) { return inspectAdapter(this, context); },
     async connect(config) {
       return new CodexAgentConnection(config, options);
     },

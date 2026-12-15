@@ -108,7 +108,7 @@ function tool(name) {
 const first = tool("get_receipt"),
   second = tool("new_receipt");
 const create = () =>
-  createAgentPassage({
+  createAgentPassage({ autoDetect: false,
     directory: join(database, "..", "agents"),
     projectId: "probe",
     store: database,

@@ -11,7 +11,7 @@ import { createEchoAgent } from "./fixtures/echo-agent.js";
 const key = { projectId: "default", sessionId: "s" };
 function client(store: SessionStore) {
   const echo = createEchoAgent();
-  const sdk = createAgentPassage({
+  const sdk = createAgentPassage({ autoDetect: false,
     directory: ".passage-test",
     store,
     connections: ["a", "b"].map((id) => ({ id, kind: "echo" })),

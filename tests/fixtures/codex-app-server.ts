@@ -1,8 +1,14 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { createInterface } from "node:readline";
 
 interface FixtureOptions {
+  logFile?: string;
+  modelPages?: readonly {
+    data: readonly unknown[];
+    nextCursor?: string | null;
+  }[];
+  stallModelList?: boolean;
   rejectMove?: boolean;
   emitContextCompaction?: boolean;
   emitToolStatus?: boolean;
@@ -129,6 +135,7 @@ let initialized = false;
 let mcpRefreshed = false;
 let mcpStatusCalls = 0;
 let mcpThreadStarts = 0;
+let modelListCalls = 0;
 const activeTurns = new Set<string>();
 const loadedThreads = new Set<string>();
 const pendingServerRequests = new Map<
@@ -159,6 +166,12 @@ async function saveState(): Promise<void> {
   }
   await mkdir(dirname(options.stateFile), { recursive: true });
   await writeFile(options.stateFile, JSON.stringify(state), "utf8");
+}
+
+async function logEvent(event: Record<string, unknown>): Promise<void> {
+  if (options.logFile) {
+    await appendFile(options.logFile, `${JSON.stringify(event)}\n`, "utf8");
+  }
 }
 
 function write(message: Record<string, unknown>): void {
@@ -443,6 +456,7 @@ async function handleRequest(message: JsonRpcRequest): Promise<void> {
 
   switch (method) {
     case "initialize":
+      await logEvent({ type: "initialize" });
       initialized = true;
       respond(requestId, {
         userAgent: "codex-cli 0.173.0-alpha.4.1 fixture",
@@ -455,8 +469,21 @@ async function handleRequest(message: JsonRpcRequest): Promise<void> {
     case "initialized":
       return;
 
-    case "model/list":
-      respond(requestId, {
+    case "model/list": {
+      const call = modelListCalls++;
+      await logEvent({
+        cursor: params.cursor ?? null,
+        type: "model/list",
+      });
+      if (options.stallModelList) {
+        return;
+      }
+      const pages = options.modelPages;
+      const page =
+        pages && pages.length > 0
+          ? pages[Math.min(call, pages.length - 1)]
+          : undefined;
+      respond(requestId, page ?? {
         data: [
           {
             id: "fixture-model",
@@ -468,6 +495,7 @@ async function handleRequest(message: JsonRpcRequest): Promise<void> {
         nextCursor: null,
       });
       return;
+    }
 
     case "threadSection/create": {
       const sections = state.sections ??= [];
@@ -724,6 +752,7 @@ function handleClientMessage(message: JsonRpcRequest): void {
 }
 
 await loadState();
+await logEvent({ pid: process.pid, type: "start" });
 
 const lines = createInterface({
   input: process.stdin,

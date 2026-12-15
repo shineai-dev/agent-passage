@@ -7,6 +7,8 @@
 
 **AgentPassage 是一个 Node.js SDK，把不同 AI Agent 的调用方式统一为一个 TypeScript 接口 `AgentSession`。**
 
+[新服务接入指南](docs/integration.zh-CN.md) · [发现 Agent 和查询模型](#发现本机-agent-和查询模型)
+
 打开会话时选择一个后端，之后业务代码统一用 `session.send()` 发送消息、`session.cancel()` 取消请求、`session.query()` 查询对话。
 
 SDK 在应用进程内运行，通过 **Agent Client Protocol（ACP）** 对接 CodeBuddy、DeepSeek Harness 和 agy CLI，通过 **app-server** 对接 Codex。它负责启动客户端、收发协议消息，并统一处理流式回复和权限请求。
@@ -27,6 +29,8 @@ AgentPassage
 
 ## 快速开始
 
+0.4.0 默认在后台启动本机客户端探测。若只想运行所选连接，请像下面这样关闭自动检测。
+
 需要 Node.js 22.19 或更高版本，使用 ESM（`.mjs` 或项目配置 `"type": "module"`）。本包依赖 Node 文件系统、子进程和 `node:sqlite`，放在服务端、CLI 或桌面应用主进程使用。前端通过自己的服务调用。没有额外的常驻 HTTP 服务。
 
 ~~~sh
@@ -42,6 +46,7 @@ const [connection, message] = process.argv.slice(2);
 if (!connection || !message) throw new Error('用法：node chat.mjs <buddy|codex> "消息"');
 
 const sdk = createAgentPassage({
+  autoDetect: false,
   directory: "~/.agent-passage-demo",
   connections: [
     { id: "buddy", kind: "codebuddy" },
@@ -84,7 +89,7 @@ node chat.mjs codex "刚才那份方案最大的风险是什么？"
 
 ## 安装说明
 
-本页介绍 0.3.1 的接口。请用 `npm ls agent-passage` 确认版本。使用本地安装包时可执行 `npm install ./agent-passage-0.3.1.tgz`。
+本页介绍 0.4.0 的接口。请用 `npm ls agent-passage` 确认版本。使用本地安装包时可执行 `npm install ./agent-passage-0.4.0.tgz`。
 
 **从源码构建**时，在 SDK 仓库根目录运行下列 PowerShell 命令。继续在同一窗口切换到应用目录执行 `npm install "$packagePath"`。安装包包含运行代码、声明文件、stdio 桥和文档。
 
@@ -109,6 +114,7 @@ import { createAgentPassage, MemorySessionStore } from "agent-passage";
 
 const sdk = createAgentPassage({
   directory: "~/.agent-passage-demo",
+  autoDetect: false,
   projectId: "demo",
   store: new MemorySessionStore(),
 });
@@ -173,6 +179,41 @@ try {
 ```
 
 预期输出依次为「第一轮已结束。」「第二轮修订版」「收到 第二轮修订版」。回显示例只展示 SDK 生命周期。真实适配器还要把 `input.history` 交给后端，并正确处理权限、恢复和中止。
+
+## 发现本机 Agent 和查询模型
+
+SDK 初始化和注册本机插件时会在后台检测，可能启动已安装的 CLI 进程并创建适配器目录。纯 API 应用、隔离测试或只想手动检查时，传入 `autoDetect: false`。内置探测不会创建原生会话、发送提示词或读取客户端历史文件。客户端初始化时可能自行联网。
+
+```js
+import { createAgentPassage } from "agent-passage"
+
+const sdk = createAgentPassage({ directory: "~/.myapp" })
+const off = sdk.on("agent:detected", ({ kind, status }) => console.log(kind, status))
+try {
+  const agents = await sdk.inspectConnection()
+  const agent = agents.find(a => a.available && a.authentication !== "required")
+  if (agent) {
+    const catalog = await sdk.listModels(agent.kind)
+    console.log(catalog.status, catalog.models)
+    const session = await sdk.openSession({ id: "example", connection: agent.kind })
+    await session.close()
+  }
+} finally {
+  off()
+  await sdk.close()
+}
+```
+
+- `sdk.inspectConnection()` 检测所有支持自检的本机适配器，包括不可用的项。`sdk.inspectConnection("codex")` 检查单个 Agent 或显式连接 ID。同一目标并发检测复用任务，同时最多执行四项。`detectionTimeoutMs` 默认每项执行超时 15000 毫秒。
+- `sdk.getAgents()` 只读内存中已完成的本机检测结果。可监听 `agent:detecting`、`agent:detected` 和 `agent:changed`，每次订阅返回取消订阅函数。
+- `connected` 表示客户端初始化成功，`configured` 表示 Pi 在本地接受了连接配置。两者都不保证可以推理。认证状态可能为 `unknown`。失败状态有 `unavailable`、`auth-required`、`timeout` 和 `error`。未注册的 ID 会抛错。
+- 使用默认设置时可以直接把本机插件的 `kind` 当作连接 ID。显式配置优先。Pi 需要显式配置，不参加本机发现。
+- `sdk.listModels(id)` 和 `session.listModels()` 返回 `{ connectionId, status, models, source?, currentModelId?, defaultModelId? }`。Codex 读取客户端目录，Pi 使用本地目录或自定义端点的配置模型。列出模型不能证明账号有调用权限。
+- ACP 通常通过活跃会话提供模型选项，可在首轮后查询该会话。没有匹配的活跃会话或缓存时，`session-required` 表示可显式调用 `sdk.listModels(id, { allowSessionCreation: true })`。此操作不发提示词，但关闭后仍可能在客户端留下原生会话。`refresh: true` 跳过 SDK 目录缓存。`unsupported`、`error` 和 `available` 空列表分别表示不支持、查询失败和查询成功但无模型。
+
+使用 `kind` 标识插件，`displayName` 用于界面展示。SDK 导出 `CODEX_KIND`、`CODEBUDDY_KIND`、`DEEPSEEK_HARNESS_KIND`、`AGY_KIND` 和 `PI_KIND`。
+
+新本机插件实现 `AgentPlugin`，提供唯一 `kind`、`detect({ config, signal })` 和 `connect(config)`。自检返回 `{ available, version?, authentication?, capabilities? }`，响应取消，释放资源，禁止输出凭据。标记 `type: "api"` 后不参与启动扫描。仅有 `kind` 和 `connect` 的旧适配器仍可通过显式连接使用。
 
 ## 真实连接
 
@@ -480,6 +521,7 @@ if (round.length) {
 
 - 起止 ID 都包含在区间内。`keepMessages` 指定区间内仍要保留原文的 ID。区间和保留列表都不得拆开工具调用与对应结果。
 - 应用已有报告时传 `summary: reportText`，跳过模型生成。否则使用初始化时传入的 `summarize: async ({ messages, prompt, tools }) => ...`，返回非空字符串，`tools` 为空数组。未提供该函数时，SDK 请求独立只读会话，不注入宿主工具且拒绝授权。对无法兑现只读的客户端，请自行提供摘要或摘要函数。
+- 内置摘要会把转义后的历史放进 `<conversation>` 标签，明确要求模型只做摘要。`summaryPrompt` 用于指定内容和格式。标签本身无法强制限制工具权限。
 - 成功返回 `{ compressionId, historyVersion }`，摘要消息的 ID 即 `compressionId`。有效区间替换为摘要和按原顺序保留的原文。旧绑定被淘汰，连接下次发送时按新历史建立绑定。原文仍存在本地调试归档中，压缩不能用于永久删除数据。
 - Agent 原生自动压缩由客户端控制。SDK 只能记录可观察事件，不能命令任意 ACP 精确压缩某个区间。业务主动压缩操作的是 SDK 有效历史。
 

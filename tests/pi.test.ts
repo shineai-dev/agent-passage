@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import {
   createPiAdapter,
@@ -413,6 +413,86 @@ it("selects built-in and custom providers without exposing credentials", async (
 
   await builtInSession.close();
   await builtIn.close();
+});
+
+it("lists the built-in Pi catalog without credentials or inference", async () => {
+  const previousKey = process.env.DEEPSEEK_API_KEY;
+  delete process.env.DEEPSEEK_API_KEY;
+  const fetchSpy = vi.spyOn(globalThis, "fetch");
+  const connection = await createPiAdapter().connect({
+    id: "pi-catalog",
+    kind: "pi",
+    provider: "deepseek",
+    model: "deepseek-flash",
+  });
+
+  try {
+    expect(await connection.listModels()).toEqual({
+      status: "available",
+      source: "catalog",
+      defaultModelId: "deepseek-flash",
+      models: [
+        {
+          id: "deepseek-flash",
+          name: "DeepSeek V4.1 Flash",
+          contextWindow: 1_000_000,
+          maxOutputTokens: 384_000,
+        },
+        {
+          id: "deepseek-v4-pro",
+          name: "DeepSeek V4 Pro",
+          contextWindow: 1_000_000,
+          maxOutputTokens: 384_000,
+        },
+      ],
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  } finally {
+    fetchSpy.mockRestore();
+    if (previousKey === undefined) {
+      delete process.env.DEEPSEEK_API_KEY;
+    } else {
+      process.env.DEEPSEEK_API_KEY = previousKey;
+    }
+    await connection.close();
+  }
+});
+
+it("lists a configured custom Pi model without credentials or requests", async () => {
+  const server = await startModelServer([]);
+  const fetchSpy = vi.spyOn(globalThis, "fetch");
+  const connection = await createPiAdapter().connect({
+    id: "pi-configured-catalog",
+    kind: "pi",
+    provider: "local-endpoint",
+    model: "fixture-model",
+    protocol: "openai-completions",
+    endpoint: server.baseUrl,
+    contextWindow: 16_384,
+    maxTokens: 2_048,
+  });
+
+  try {
+    expect(await connection.listModels()).toEqual({
+      status: "available",
+      source: "configured",
+      defaultModelId: "fixture-model",
+      models: [
+        {
+          id: "fixture-model",
+          name: "fixture-model",
+          contextWindow: 16_384,
+          maxOutputTokens: 2_048,
+        },
+      ],
+    });
+    expect(server.requests).toHaveLength(0);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  } finally {
+    fetchSpy.mockRestore();
+    await connection.close();
+    await server.close();
+  }
 });
 
 async function connectMock(

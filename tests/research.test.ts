@@ -19,7 +19,7 @@ it("researches code through Pi with line numbers and isolates writable tools", a
     {kind:"text",chunks:["src/foo.ts:2"]},
     {kind:"text",chunks:["ready"]},
   ]);
-  const sdk = createAgentPassage({ directory: ".passage-test", store:new MemorySessionStore(),connections:[{
+  const sdk = createAgentPassage({ autoDetect: false, directory: ".passage-test", store:new MemorySessionStore(),connections:[{
     id:"api",kind:"pi",api:"openai-completions",provider:"deepseek",model:"test",
     baseUrl:server.baseUrl,apiKey:"fixture",
   }]});

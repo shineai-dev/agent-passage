@@ -27,7 +27,8 @@ const [pack] = JSON.parse(execFileSync(process.execPath, [
   process.env.npm_execpath, "pack", "--json", "--ignore-scripts", "--pack-destination", output,
 ], { encoding: "utf8" }));
 const files = new Set(pack.files.map(entry => entry.path));
-const documents = ["package.json", "LICENSE", "README.md", "README.zh-CN.md", "CHANGELOG.md", "docs/verification.md"];
+const documents = ["package.json", "LICENSE", "README.md", "README.zh-CN.md", "CHANGELOG.md",
+  "docs/verification.md", "docs/integration.md", "docs/integration.zh-CN.md"];
 for (const file of [...documents, "dist/index.js", "dist/index.d.ts", "dist/mcp/stdio.js"]) {
   assert.ok(files.has(file), "Missing package file: " + file);
 }

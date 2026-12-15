@@ -7,6 +7,8 @@
 
 **AgentPassage is a Node.js SDK that gives your app one TypeScript interface for multiple AI agents.**
 
+[Integration guide for new services](docs/integration.md) · [Discover agents and list models](#discover-local-agents-and-list-models)
+
 Choose an agent when you open a session. You get an `AgentSession` with the same `session.send()`, `session.cancel()`, and `session.query()` methods across all backends.
 
 The SDK runs inside your application. It launches local agents and talks to CodeBuddy, DeepSeek Harness, and agy CLI over the **Agent Client Protocol (ACP)**. It uses **app-server** for Codex. Both paths expose the same streaming events and permission callbacks.
@@ -27,6 +29,8 @@ Each agent keeps its own tools. To add an application function such as `lookupOr
 
 ## Quick start
 
+Version 0.4.0 probes local clients in the background by default. This example disables automatic checks to launch only the selected connection.
+
 Install the package in a Node.js **22.19+** project that uses ESM (`.mjs` or `"type": "module"`).
 
 ```sh
@@ -42,6 +46,7 @@ const [connection, message] = process.argv.slice(2);
 if (!connection || !message) throw new Error('Usage: node chat.mjs <buddy|codex> "message"');
 
 const sdk = createAgentPassage({
+  autoDetect: false,
   directory: "~/.agent-passage-demo",
   connections: [
     { id: "buddy", kind: "codebuddy" },
@@ -84,7 +89,7 @@ Your app reopens `demo` and supplies only the follow-up question. The SDK may fo
 
 ## Installation notes
 
-This guide covers the 0.3.1 API. Check your installed version with `npm ls agent-passage`. The package uses the Node.js filesystem, child processes, and `node:sqlite`. Run it in a server, CLI, or desktop main process. Browser applications should call their own backend.
+This guide covers the 0.4.0 API. Check your installed version with `npm ls agent-passage`. The package uses the Node.js filesystem, child processes, and `node:sqlite`. Run it in a server, CLI, or desktop main process. Browser applications should call their own backend.
 
 Import only from `"agent-passage"`. If you bundle your app, keep the SDK external so a child process can load `dist/mcp/stdio.js` from disk.
 
@@ -109,6 +114,7 @@ import { createAgentPassage, MemorySessionStore } from "agent-passage";
 
 const sdk = createAgentPassage({
   directory: "~/.agent-passage-demo",
+  autoDetect: false,
   projectId: "demo",
   store: new MemorySessionStore(),
 });
@@ -173,6 +179,41 @@ try {
 ```
 
 The example prints `Round one is complete.`, followed by `Revised round two` and `Echo: Revised round two`. The echo adapter demonstrates the SDK lifecycle. A production adapter also passes `input.history` to its backend and handles permissions, recovery, and cancellation.
+
+## Discover local agents and list models
+
+The SDK starts background checks for registered local agents on startup and registration. This can start installed CLI processes and create adapter directories. Set `autoDetect: false` for API-only apps, isolated tests, or manual checks. The built-in probes do not create native sessions, send prompts, or read client history files. A client may use its own network services during initialization.
+
+```js
+import { createAgentPassage } from "agent-passage"
+
+const sdk = createAgentPassage({ directory: "~/.myapp" })
+const off = sdk.on("agent:detected", ({ kind, status }) => console.log(kind, status))
+try {
+  const agents = await sdk.inspectConnection()
+  const agent = agents.find(a => a.available && a.authentication !== "required")
+  if (agent) {
+    const catalog = await sdk.listModels(agent.kind)
+    console.log(catalog.status, catalog.models)
+    const session = await sdk.openSession({ id: "example", connection: agent.kind })
+    await session.close()
+  }
+} finally {
+  off()
+  await sdk.close()
+}
+```
+
+- `sdk.inspectConnection()` checks all discoverable local adapters, including unavailable ones. `sdk.inspectConnection("codex")` checks one agent or explicit connection ID. Concurrent checks of the same target share a probe. At most four checks run at once. `detectionTimeoutMs` defaults to 15000 per running check.
+- `sdk.getAgents()` returns completed local results from memory. Listen for `agent:detecting`, `agent:detected` and `agent:changed`. Each subscription returns an unsubscribe function.
+- `connected` means client initialization succeeded. `configured` means a Pi configuration was accepted locally. Neither proves inference access. Authentication can remain `unknown`. Failures report `unavailable`, `auth-required`, `timeout` or `error`. Unregistered IDs reject.
+- Use a local plugin `kind` directly as a connection ID for default settings. Explicit connections take precedence. Pi requires an explicit connection and is excluded from local discovery.
+- `sdk.listModels(id)` and `session.listModels()` return `{ connectionId, status, models, source?, currentModelId?, defaultModelId? }`. Codex uses the client catalog. Pi uses its local catalog or the configured custom model. A catalog entry does not guarantee account access.
+- ACP usually supplies model choices on an active session. Query the session after its first turn. Without a matching live session or cached catalog, `session-required` means you can opt into `sdk.listModels(id, { allowSessionCreation: true })`. This may leave a native conversation even after close. No prompt is sent. `refresh: true` bypasses the SDK catalog cache. `unsupported`, `error` and an empty `available` list have distinct meanings.
+
+Use `kind` for identity and `displayName` for UI labels. The SDK exports `CODEX_KIND`, `CODEBUDDY_KIND`, `DEEPSEEK_HARNESS_KIND`, `AGY_KIND` and `PI_KIND`.
+
+New local plugins implement `AgentPlugin` with a unique `kind`, `detect({ config, signal })` and `connect(config)`. Return `{ available, version?, authentication?, capabilities? }` from detection, respect cancellation, release resources, and omit credentials. Set `type: "api"` to exclude a plugin from startup scans. Legacy adapters with only `kind` and `connect` remain usable via explicit connections.
 
 ## Live connections
 
@@ -480,6 +521,7 @@ if (round.length) {
 
 - Both endpoints are inclusive. List IDs in `keepMessages` to preserve the original text of selected messages within the range. Both the range and the keep list must keep each tool call together with its result.
 - If the application already has a report, pass `summary: reportText` to skip model generation. Otherwise, the SDK uses the `summarize: async ({ messages, prompt, tools }) => ...` function supplied at initialization, if present. The function receives an empty `tools` array and must return a nonempty string. Without that function, the SDK requests a separate read-only session, injects no host tools, and denies permission requests. For clients that cannot enforce read-only access, supply your own summary or summarization function.
+- The built-in summarizer encloses escaped history in `<conversation>` tags and instructs the model to summarize only. `summaryPrompt` guides the content and format. The tags cannot enforce tool permissions.
 - On success, the SDK returns `{ compressionId, historyVersion }`. The summary message ID is `compressionId`. The summary and the retained originals, in their original order, replace the selected range. The SDK retires old bindings. Each connection establishes a binding from the new history on its next send. The original messages remain in the local debug archive, so compaction cannot permanently erase data.
 - The client controls native automatic compaction. The SDK can record observable events, but it cannot direct an arbitrary ACP client to compact a precise range. Application-initiated compaction operates on the SDK’s effective history.
 

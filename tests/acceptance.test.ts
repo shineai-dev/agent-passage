@@ -46,6 +46,16 @@ it("installedConsumer", async () => {
       if (!demo?.includes('kind: "echo"')) throw new Error(`Missing offline demo in ${file}`);
       await writeFile(join(consumer, "demo.mjs"), demo);
       await run(process.execPath, ["demo.mjs"], { cwd: consumer, timeout: 30000 });
+      const guide = file.replace("README", "integration");
+      expect(readme).toContain(`](docs/${guide})`);
+      const body = await readFile(join(consumer, "node_modules", "agent-passage", "docs", guide), "utf8");
+      const service = body.match(/```js\r?\n([\s\S]*?)```/)?.[1];
+      if (!service) throw Error("Missing service example in " + guide);
+      await writeFile(join(consumer, "service.mjs"), service);
+      const result = await run(process.execPath, ["service.mjs", "--check"], {
+        cwd: consumer, timeout: 30000, env: { ...process.env, PASSAGE_ROOT: join(consumer, "notes") },
+      });
+      expect(result.stdout).toContain("Local store OK");
     }
     await writeFile(join(consumer, "probe.mjs"), probe);
     await run(process.execPath, ["probe.mjs"], {
@@ -62,7 +72,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
-import { createAgentPassage, SqliteSessionStore } from "agent-passage";
+import { createAgentPassage, SqliteSessionStore, CODEX_KIND, CODEBUDDY_KIND, AGY_KIND, DEEPSEEK_HARNESS_KIND, PI_KIND } from "agent-passage";
 let calls = 0;
 const receipt = randomUUID();
 let disposed = 0,
@@ -82,7 +92,7 @@ const config = {
   connections: [{ id: "local", kind: "external" }],
   tools: { project: [tool] },
 };
-const sdk = createAgentPassage({ ...config, directory: ".agents" });
+const sdk = createAgentPassage({ autoDetect: false, ...config, directory: ".agents" });
 const adapter = {
   kind: "external",
   async connect() {
@@ -179,6 +189,13 @@ const adapter = {
 };
 try {
   sdk.registerAgent(adapter);
+  assert.deepEqual([CODEX_KIND, CODEBUDDY_KIND, AGY_KIND, DEEPSEEK_HARNESS_KIND, PI_KIND],
+    ["codex", "codebuddy", "agy", "deepseek-harness", "pi"]);
+  const inspected = await sdk.inspectConnection("local");
+  assert.equal(inspected.kind, "external");
+  assert.equal(inspected.connectionId, "local");
+  assert.equal("name" in inspected, false);
+  assert.equal(disconnected, 1, "inspection releases its own connection");
   const session = await sdk.openSession({
     id: "one",
     connection: "local",
@@ -207,7 +224,7 @@ try {
   await sdk.close();
 }
 assert.ok(disposed > 0);
-assert.equal(disconnected, 1);
+assert.equal(disconnected, 2);
 const store = new SqliteSessionStore("state.sqlite");
 try {
   const saved = await store.get({ projectId: "consumer", sessionId: "one" });
@@ -235,7 +252,7 @@ it("Document citation and interview JSON use one project tool invocation", async
     { kind: "text", chunks: [report] },
   ]);
   let calls = 0;
-  const sdk = createAgentPassage({
+  const sdk = createAgentPassage({ autoDetect: false,
     directory: ".passage-test",
     store: new MemorySessionStore(),
     connections: [
@@ -321,7 +338,7 @@ it("A to B to A and five post-compression wire inputs", async () => {
     baseUrl: server.baseUrl,
     apiKey: "local",
   };
-  const sdk = createAgentPassage({
+  const sdk = createAgentPassage({ autoDetect: false,
     directory: ".passage-test",
     projectId: key.projectId,
     store,

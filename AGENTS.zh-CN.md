@@ -61,7 +61,13 @@ git diff --check
 
 ## 必须保留的设计约束
 
+### 插件自检
+
+本机发现使用 `AgentPlugin.kind` 和 `detect({config, signal})`，客户端差异留在适配器。响应取消，关闭临时进程，不能凭握手成功推断已登录。自检不发提示词、不创建会话。查询模型只有显式允许 `allowSessionCreation` 才可开会话。API 插件标记 `type: "api"`。离线测试使用 `autoDetect: false`，除非所有探测目标都由替身提供。发现回归见 `tests/discovery.test.ts`。
+
 ### 所有 Agent 的原生会话存储
+
+原生会话操作只走 ACP、Codex app-server 等客户端接口。禁止直接扫描、解析或修改客户端的会话文件和数据库。协议没有提供的能力标记为不支持。SDK 自己的历史和分组映射仍可使用。见[待办](docs/backlog.md)。
 
 1. 创建 SDK 必须传 `directory`，推荐每个应用使用稳定的私有目录，如 `~/.interview-demo`。统一解析根路径，按 `<directory>/<kind>` 分配子目录。不得用连接 ID、模型名、业务输入拼路径。此目录管理 Agent 数据或分组绑定。保持真实 `workspace`、ACP `cwd`、业务 `projectId` 和 `store` 各自的含义。
 2. 新增 Agent 时先验证跨进程恢复原生 ID 和历史内容，再选择隔离方式。优先只改会话存储，其次使用能保留登录的独立配置目录，再考虑客户端原生分组。分组可见，不能声称隐藏。禁止用临时会话、删除历史、归档或把业务工作区改为配置目录代替持久化隔离。

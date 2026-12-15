@@ -116,7 +116,7 @@ it("omits obsolete bindings from inspection and rejects them before native repla
 it("exposes middle-range keep, nested provenance and strict edits through a public session", async () => {
   const {createAgentPassage} = await import("../src/index.js");
   const {store,messages} = await fixture();
-  const sdk = createAgentPassage({ directory: ".passage-test", store,projectId:key.projectId,connections:[{id:"a",kind:"fixture"}]});
+  const sdk = createAgentPassage({ autoDetect: false, directory: ".passage-test", store,projectId:key.projectId,connections:[{id:"a",kind:"fixture"}]});
   sdk.registerAgent({kind:"fixture",async connect() { return {
     async inspect() { return {}; }, async open() { throw Error("unexpected native open"); }, async close() {}
   }; }});

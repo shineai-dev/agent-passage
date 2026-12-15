@@ -1,3 +1,5 @@
+import { inspectAdapter } from "../discovery.js";
+import type { ModelCatalog } from "../discovery.js";
 import { scopeCommand } from "./native-storage.js";
 import { isAbsolute, resolve as resolvePath } from "node:path";
 
@@ -86,7 +88,8 @@ interface TurnFailure {
 
 interface ConfiguredModel {
   readonly current: string | undefined;
-  readonly ids: readonly string[];
+  readonly names: Map<string, string>;
+  readonly advertised: boolean;
 }
 
 interface AcpSessionState {
@@ -163,6 +166,17 @@ class AcpNativeSession implements NativeSession {
     this.id = options.sessionId;
     this.configOptions = options.state.configOptions;
     this.effective = options.state.effective;
+  }
+
+  async listModels(): Promise<ModelCatalog> {
+    const model = configuredModel(this.configOptions);
+    if (!model.advertised) return { status: "unsupported", models: [] };
+    return {
+      status: "available",
+      source: "session",
+      models: Array.from(model.names, ([id, name]) => ({ id, name })),
+      ...(model.current ? { currentModelId: model.current } : {}),
+    };
   }
 
   async *run(
@@ -518,6 +532,9 @@ class AcpConnection implements AgentConnection {
 
       return {
         agentInfo: initialization.agentInfo,
+        ...(typeof initialization.agentInfo.version === "string"
+          ? { agentVersion: initialization.agentInfo.version }
+          : {}),
         authMethods: initialization.authMethods,
         listSessions: hasObjectCapability(sessionCapabilities, "list"),
         mcp: "session",
@@ -555,7 +572,7 @@ class AcpConnection implements AgentConnection {
       const state = await this.configureModel(
         process,
         sessionId,
-        created.configOptions,
+        created,
         options.model,
         prepared,
       );
@@ -615,7 +632,7 @@ class AcpConnection implements AgentConnection {
       const state = await this.configureModel(
         process,
         id,
-        restored.configOptions,
+        restored,
         options.model,
         prepared,
       );
@@ -791,7 +808,7 @@ class AcpConnection implements AgentConnection {
       const state = await this.configureModel(
         process,
         session.id,
-        restored.configOptions,
+        restored,
         configuration.model,
         configuration,
       );
@@ -823,7 +840,9 @@ class AcpConnection implements AgentConnection {
     initialization: AcpInitializationResult;
     process: JsonRpcProcess;
   }> {
+    this.assertOpen();
     const command = await this.resolveCommand();
+    this.assertOpen();
     const process = await JsonRpcProcess.open({
       command,
       cwd: processCwd(
@@ -852,15 +871,17 @@ class AcpConnection implements AgentConnection {
     });
 
     try {
+      this.assertOpen();
+      this.processes.add(process);
       const initialization = await initializeProcess(
         process,
         this.adapterConfig.clientInfo,
         this.requestTimeoutMs,
       );
-      this.processes.add(process);
+      this.assertOpen();
       return { initialization, process };
     } catch (error) {
-      await process.close();
+      await this.retireProcess(process);
       throw error;
     }
   }
@@ -919,19 +940,19 @@ class AcpConnection implements AgentConnection {
   private async configureModel(
     process: JsonRpcProcess,
     sessionId: string,
-    configOptions: unknown,
+    result: Record<string, unknown>,
     requestedModel: string | undefined,
     prepared: {
       access?: AgentAccess;
       cwd: string;
     },
   ): Promise<AcpSessionState> {
-    let options = Array.isArray(configOptions) ? configOptions : [];
+    let options = Array.isArray(result.configOptions) ? result.configOptions : [];
     let model = configuredModel(options);
     if (requestedModel !== undefined) {
       if (
         !model.current &&
-        model.ids.length === 0
+        model.names.size === 0
       ) {
         throw new AcpCapabilityError(
           "The ACP session does not advertise a model option.",
@@ -939,7 +960,7 @@ class AcpConnection implements AgentConnection {
       }
       if (
         requestedModel !== model.current &&
-        !model.ids.includes(requestedModel)
+        !model.names.has(requestedModel)
       ) {
         throw new AcpCapabilityError(
           `ACP model "${requestedModel}" is not advertised by this session.`,
@@ -969,6 +990,17 @@ class AcpConnection implements AgentConnection {
       }
     }
 
+    const legacy = record(result.models);
+    if (!model.advertised && Array.isArray(legacy.availableModels)) {
+      options = [...options, {
+        id: "model",
+        currentValue: legacy.currentModelId,
+        options: legacy.availableModels.map((entry: unknown) => {
+          const item = record(entry);
+          return { value: item.modelId, name: item.name };
+        }),
+      }];
+    }
     return {
       ...(prepared.access === undefined ? {} : { access: prepared.access }),
       configOptions: options,
@@ -1003,6 +1035,9 @@ class AcpConnection implements AgentConnection {
 
 export function createAcpAdapter(config: AcpAdapterConfig): AgentAdapter {
   return {
+    protocol: "acp",
+    type: "local",
+    detect(context) { return inspectAdapter(this, context); },
     kind: config.kind,
     async connect(connection: AgentConnectionConfig) {
       return new AcpConnection(config, connection.nativeSessions);
@@ -1088,33 +1123,24 @@ function configuredModel(configOptions: readonly unknown[]): ConfiguredModel {
         candidate.category === "model"),
   );
   if (!option) {
-    return { current: undefined, ids: [] };
+    return { current: undefined, names: new Map(), advertised: false };
   }
 
   const current =
     typeof option.currentValue === "string" ? option.currentValue : undefined;
-  const ids = new Set<string>();
+  const names = new Map<string, string>();
   const values = Array.isArray(option.options) ? option.options : [];
   for (const value of values) {
-    const candidate = record(value);
-    if (typeof candidate.value === "string" && candidate.value) {
-      ids.add(candidate.value);
-    }
-    const nested = Array.isArray(candidate.options) ? candidate.options : [];
-    for (const nestedValue of nested) {
-      const nestedCandidate = record(nestedValue);
-      if (
-        typeof nestedCandidate.value === "string" &&
-        nestedCandidate.value
-      ) {
-        ids.add(nestedCandidate.value);
+    const group = record(value);
+    for (const entry of Array.isArray(group.options) ? group.options : [value]) {
+      const { value: id, name } = record(entry);
+      if (typeof id === "string" && id) {
+        names.set(id, typeof name === "string" && name ? name : id);
       }
     }
   }
-  if (current) {
-    ids.add(current);
-  }
-  return { current, ids: [...ids] };
+  if (current && !names.has(current)) names.set(current, current);
+  return { current, names, advertised: true };
 }
 
 function contentText(value: unknown): string {

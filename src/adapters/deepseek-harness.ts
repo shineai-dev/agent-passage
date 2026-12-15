@@ -15,6 +15,8 @@ export interface DeepSeekHarnessAdapterOptions
   readonly platform?: NodeJS.Platform;
 }
 
+export const DEEPSEEK_HARNESS_KIND = "deepseek-harness" as const;
+
 export function createDeepSeekHarnessAdapter(
   options: DeepSeekHarnessAdapterOptions = {},
 ): ReturnType<typeof createAcpAdapter> {
@@ -28,7 +30,7 @@ export function createDeepSeekHarnessAdapter(
           ...(env === undefined ? {} : { env }),
           ...(platform === undefined ? {} : { platform }),
         })),
-    kind: "deepseek-harness",
+    kind: DEEPSEEK_HARNESS_KIND,
   });
 }
 

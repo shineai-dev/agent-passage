@@ -20,7 +20,7 @@ describe("AgentPassage SDK", () => {
       description: "Look up a candidate score.",
       execute: executeProjectTool,
     };
-    const sdk = createAgentPassage({
+    const sdk = createAgentPassage({ autoDetect: false,
       directory: ".passage-test",
       store: new MemorySessionStore(),
       tools: {
@@ -81,7 +81,7 @@ describe("AgentPassage SDK", () => {
   });
 
   it("rejects a second adapter with the same kind", async () => {
-    const sdk = createAgentPassage({ directory: ".passage-test", store: new MemorySessionStore() });
+    const sdk = createAgentPassage({ autoDetect: false, directory: ".passage-test", store: new MemorySessionStore() });
     const first = createEchoAgent();
     const duplicate = createEchoAgent();
 
@@ -96,7 +96,7 @@ describe("AgentPassage SDK", () => {
 
   it("never returns a session handle from an open that races with shutdown", async () => {
     const connectGate = deferred();
-    const sdk = createAgentPassage({ directory: ".passage-test", store: new MemorySessionStore() });
+    const sdk = createAgentPassage({ autoDetect: false, directory: ".passage-test", store: new MemorySessionStore() });
     const { agent, state } = createEchoAgent({
       connectGate: connectGate.promise,
     });
@@ -128,7 +128,7 @@ describe("AgentPassage SDK", () => {
   });
 
   it("forgets a session handle after the handle closes", async () => {
-    const sdk = createAgentPassage({ directory: ".passage-test", store: new MemorySessionStore() });
+    const sdk = createAgentPassage({ autoDetect: false, directory: ".passage-test", store: new MemorySessionStore() });
     const { agent } = createEchoAgent();
 
     sdk.registerAgent(agent);
@@ -152,7 +152,7 @@ describe("AgentPassage SDK", () => {
 
   it("aborts an active send on close and emits no later output", async () => {
     const holdSecondDelta = deferred();
-    const sdk = createAgentPassage({ directory: ".passage-test", store: new MemorySessionStore() });
+    const sdk = createAgentPassage({ autoDetect: false, directory: ".passage-test", store: new MemorySessionStore() });
     const { agent } = createEchoAgent({
       holdSecondDelta: holdSecondDelta.promise,
     });
@@ -188,7 +188,7 @@ describe("AgentPassage SDK", () => {
   });
 
   it("denies native permission requests by default and forwards an allow", async () => {
-    const sdk = createAgentPassage({ directory: ".passage-test", store: new MemorySessionStore() });
+    const sdk = createAgentPassage({ autoDetect: false, directory: ".passage-test", store: new MemorySessionStore() });
     const { agent, state } = createEchoAgent({
       permissionRequest: {
         requestId: "permission-1",
@@ -223,7 +223,7 @@ describe("AgentPassage SDK", () => {
 
   it("denies a permission that resolves after the active send closes", async () => {
     const permissionGate = deferred();
-    const sdk = createAgentPassage({ directory: ".passage-test", store: new MemorySessionStore() });
+    const sdk = createAgentPassage({ autoDetect: false, directory: ".passage-test", store: new MemorySessionStore() });
     const { agent, state } = createEchoAgent({
       permissionRequest: {
         requestId: "permission-2",

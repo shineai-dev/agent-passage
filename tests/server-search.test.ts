@@ -20,7 +20,7 @@ it.each(routes)("declares server search on the actual %s wire alongside SDK tool
   const server = await startModelServer([]);
   const config = { id: "local", kind: "pi", provider, api, model: "gemini-3-flash-preview",
     webSearch: true, apiKey: "fixture", baseUrl: server.baseUrl };
-  const sdk = createAgentPassage({ directory: ".passage-test", connections: [config], store: new MemorySessionStore() });
+  const sdk = createAgentPassage({ autoDetect: false, directory: ".passage-test", connections: [config], store: new MemorySessionStore() });
   try {
     const session = await sdk.openSession({ id: "wire", connection: config.id });
     await expect(session.send("find references", {signal:AbortSignal.timeout(8000)})).rejects.toThrow();
@@ -57,7 +57,7 @@ it("accepts a Responses search event without running a local function", async ()
   server.listen(0,"127.0.0.1");
   await once(server,"listening");
   const address = server.address() as import("node:net").AddressInfo;
-  const sdk = createAgentPassage({ directory: ".passage-test", store:new MemorySessionStore(), connections:[{
+  const sdk = createAgentPassage({ autoDetect: false, directory: ".passage-test", store:new MemorySessionStore(), connections:[{
     id:"api",kind:"pi",api:"openai-responses",provider:"openai",webSearch:true,
     model:"test",baseUrl:"http://127.0.0.1:"+address.port+"/v1",apiKey:"fixture",
   }]});
@@ -77,7 +77,7 @@ it("keeps server search out of local execution and summary requests", async () =
     {kind:"text",chunks:["answer"]},
     {kind:"text",chunks:["summary"]},
   ]);
-  const sdk = createAgentPassage({ directory: ".passage-test", store:new MemorySessionStore(), connections:[{
+  const sdk = createAgentPassage({ autoDetect: false, directory: ".passage-test", store:new MemorySessionStore(), connections:[{
     id:"api",kind:"pi",api:"openai-completions",provider:"dashscope",webSearch:true,
     model:"qwen-test",baseUrl:server.baseUrl,apiKey:"fixture",
   }]});

@@ -19,6 +19,8 @@ export interface CodeBuddyAdapterOptions
   readonly platform?: NodeJS.Platform;
 }
 
+export const CODEBUDDY_KIND = "codebuddy" as const;
+
 export function createCodeBuddyAdapter(
   options: CodeBuddyAdapterOptions = {},
 ): ReturnType<typeof createAcpAdapter> {
@@ -36,7 +38,7 @@ export function createCodeBuddyAdapter(
       return undefined;
     },
     ...adapterOptions,
-    kind: "codebuddy",
+    kind: CODEBUDDY_KIND,
     command:
       command ??
       (() =>

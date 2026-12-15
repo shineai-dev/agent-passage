@@ -45,11 +45,13 @@ type AgyOptions = Omit<AcpAdapterConfig, "kind" | "command"> & {
     ReturnType<typeof agyPromptCatalog>;
 };
 
+export const AGY_KIND = "agy" as const;
+
 export function createAgyAdapter(options: AgyOptions = {}): AgentAdapter {
   const { catalogForSession, command, ...config } = options;
   const adapter = createAcpAdapter({
     ...config,
-    kind: "agy",
+    kind: AGY_KIND,
     command: command ?? (() => {
       const local = process.platform === "win32" && process.env.LOCALAPPDATA
         ? join(process.env.LOCALAPPDATA, "agy", "bin", "agy.exe")
@@ -70,7 +72,7 @@ export function createAgyAdapter(options: AgyOptions = {}): AgentAdapter {
     return session;
   }
   return {
-    kind: adapter.kind,
+    ...adapter,
     async connect(config) {
       const connection = await adapter.connect(config);
       const open = connection.open.bind(connection);

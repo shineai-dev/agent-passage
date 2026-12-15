@@ -1,4 +1,8 @@
 export { createAgentPassage } from "./sdk.js";
+export type {
+  AgentPlugin, AgentDetection, AgentDetectContext, DetectionReport, DiscoveryEvents, AgentIdentity,
+  ModelCatalog, ModelInfo, ModelListResult, ListModelsOptions,
+} from "./discovery.js";
 export { MemorySessionStore } from "./store/memory.js";
 export { SqliteSessionStore } from "./store/sqlite.js";
 export {
@@ -64,16 +68,16 @@ export type {
   StoredSession,
   ToolExecutionRecord,
 } from "./store/types.js";
-export { createPiAdapter } from "./api/pi.js";
-export { createCodeBuddyAdapter } from "./adapters/codebuddy.js";
-export { createDeepSeekHarnessAdapter } from "./adapters/deepseek-harness.js";
-export { createCodexAdapter } from "./adapters/codex.js";
+export { PI_KIND, createPiAdapter } from "./api/pi.js";
+export { CODEBUDDY_KIND, createCodeBuddyAdapter } from "./adapters/codebuddy.js";
+export { DEEPSEEK_HARNESS_KIND, createDeepSeekHarnessAdapter } from "./adapters/deepseek-harness.js";
+export { CODEX_KIND, createCodexAdapter } from "./adapters/codex.js";
 export { createAcpAdapter } from "./adapters/acp.js";
 export type { AcpAdapterConfig, AcpStdioMcpServer } from "./adapters/acp.js";
 export type { PiConnectionConfig } from "./api/pi.js";
 export type { CatalogTool } from "./tools/catalog.js";
 export type { ToolRegistration } from "./tools/registry.js";
-export { createAgyAdapter } from "./adapters/agy.js";
+export { AGY_KIND, createAgyAdapter } from "./adapters/agy.js";
 export type { CompactOptions, Summarizer } from "./session/compaction.js";
 export type { RebaseOptions } from "./session/rebase.js";
 export type { AccessPolicy, OperationPolicy } from "./session/runtime-tools.js";

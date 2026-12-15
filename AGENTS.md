@@ -63,6 +63,8 @@ Both paths validate, authorize, and record calls to host tools. Native agent too
 
 ### Native sessions
 
+Use client protocols such as ACP and Codex app-server for native session operations. Never scan, parse, or modify a client's session files or databases directly. Report unsupported capabilities when the protocol lacks them. SDK-owned history and group mappings remain available. See the [backlog](docs/backlog.md).
+
 1. Require `directory` at SDK creation. Recommend a stable private root such as `~/.interview-demo`. Resolve it centrally and allocate `<directory>/<kind>` for agent data or a group binding. Never derive paths from connection IDs, models, or business input. Keep `workspace`, ACP `cwd`, `projectId`, and `store` independent.
 2. For a new agent, verify that its native ID and history survive a process restart. Prefer a dedicated session store, then a separate configuration directory that retains login, then a native client group. Groups remain visible. Never simulate persistent isolation with ephemeral sessions, deletion, archiving, or changing the business workspace.
 3. Codex uses a native Section. CodeBuddy gets its own configuration directory. DeepSeek Harness overrides only its session log path. agy uses a separate data directory. Never copy credentials, change global settings, or mutate the host environment. Document what is shared, including login, models, skills, MCP, memory, attachments, and indexes.
@@ -94,6 +96,8 @@ Both paths validate, authorize, and record calls to host tools. Native agent too
 - Preserve the rebase anchor and expand summaries crossing it when needed. Check operation IDs and expected versions. Rebase cannot undo external writes. Track native auto-compaction separately when observable. An absent event proves nothing about upstream behavior.
 
 ## Extending the SDK
+
+Implement local discovery through `AgentPlugin.kind` and `detect({config, signal})`. Keep client-specific logic in adapters. Respect aborts, close temporary processes, and never infer login from a handshake. Discovery must not send prompts or create sessions. Only explicit `allowSessionCreation` permits model listing to open a session. Mark API plugins with `type: "api"`. Use `autoDetect: false` in offline tests unless all detected clients are fixtures. Cover discovery in `tests/discovery.test.ts`.
 
 | Change | Implementation and verification |
 | --- | --- |

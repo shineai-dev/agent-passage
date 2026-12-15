@@ -280,7 +280,7 @@ it("opens agent-passage.sqlite in the initialization working directory by defaul
 
   try {
     process.chdir(directory);
-    sdk = createAgentPassage({ directory });
+    sdk = createAgentPassage({ autoDetect: false, directory });
     await sdk.close();
     sdk = undefined;
 
@@ -296,7 +296,7 @@ it("opens agent-passage.sqlite in the initialization working directory by defaul
 
 it("does not close an injected shared store", async () => {
   const store = new SharedMemoryStore();
-  const sdk = createAgentPassage({ directory: ".passage-test", store });
+  const sdk = createAgentPassage({ autoDetect: false, directory: ".passage-test", store });
 
   await sdk.close();
 
@@ -333,7 +333,7 @@ it("persists public SDK history across SQLite close and reopen", async () => {
   };
 
   const createSdk = () =>
-    createAgentPassage({
+    createAgentPassage({ autoDetect: false,
       directory: ".passage-test",
       projectId: "project-history",
       store: filename,

@@ -7,7 +7,7 @@ import { createCodexAdapter } from "./adapters/codex.js";
 import type { AgentAdapter, AgentConnectionConfig } from "./adapters/types.js";
 
 function configured<T>(factory: (options?: T)=>AgentAdapter): AgentAdapter {
-  return {kind:factory().kind, connect(config: AgentConnectionConfig) {
+  return {...factory(), connect(config: AgentConnectionConfig) {
     return factory((config.adapterOptions ?? config) as T).connect(config);
   }};
 }

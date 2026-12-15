@@ -2,6 +2,13 @@
 
 版本号与 `package.json` 对应。公开版本见 [npm](https://www.npmjs.com/package/agent-passage?activeTab=versions)。
 
+## 0.4.0
+
+- Discover local agents, subscribe to detection events, and query connection or session model catalogs. Use the exported kind constants to identify adapters. Startup checks can launch local clients. Set `autoDetect: false` to opt out.
+- 新增本机 Agent 发现、检测事件、连接与会话模型目录，以及标识插件的常量。默认启动时可能运行本地客户端，可用 `autoDetect: false` 关闭自动检测。
+- Both integration guides ship with a runnable service example. Summary prompts now delimit escaped history and retain read-only permission checks.
+- 安装包包含中英文新服务接入指南和可运行示例。摘要提示词对历史内容转义并划定边界，保留只读权限检查。
+
 ## 0.3.1
 
 - English is now the default for README and AGENTS. The npm package includes both the English and Simplified Chinese READMEs. The SDK API is unchanged.

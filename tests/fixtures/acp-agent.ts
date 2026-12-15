@@ -137,6 +137,11 @@ async function prompt(
     .join("\n");
 
   log({ id, mcpServers: session.mcpServers, text, type: "prompt" });
+  if (text === "clear model options") {
+    update(sessionId, { sessionUpdate: "config_option_update", configOptions: [] });
+    respond(id, { stopReason: "end_turn" });
+    return;
+  }
   const toolCallId = `tool-${String(id)}`;
 
   update(sessionId, {
@@ -415,7 +420,9 @@ async function newSession(
     respond(id, { configOptions: configOptions(session.model) });
   } else {
     respond(id, {
-      configOptions: configOptions(session.model),
+      ...(process.argv.includes("--legacy-models")
+        ? { models: { availableModels: [{ modelId: "old", name: "Older model" }], currentModelId: "old" } }
+        : { configOptions: configOptions(session.model) }),
       sessionId: session.id,
       modes: { currentModeId: "ask" },
     });
@@ -440,6 +447,7 @@ async function handle(message: RpcMessage): Promise<void> {
 
   if (message.method === "initialize") {
     log({ type: "initialize" });
+    if (process.argv.includes("--stall-initialize")) return;
     respond(message.id, {
       agentCapabilities: {
         loadSession: true,
