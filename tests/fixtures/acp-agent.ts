@@ -241,6 +241,8 @@ async function prompt(
   respond(id, { stopReason: "end_turn" });
 }
 
+const mcpCleanup = new Map<string, Set<() => void>>();
+
 async function discoverMcp(
   sessionId: string,
   servers: readonly unknown[],
@@ -372,8 +374,17 @@ async function discoverMcp(
       });
     } finally {
       lines.close();
-      child.stdin.end();
-      child.kill();
+      // The bridge acknowledges delivery after writing stdout. Keep its pipe
+      // open until the ACP session ends so we cannot kill an in-flight receipt.
+      const cleanup = mcpCleanup.get(sessionId) ?? new Set<() => void>();
+      mcpCleanup.set(sessionId, cleanup);
+      cleanup.add(() => {
+        if (child.exitCode !== null || child.signalCode !== null) return;
+        child.stdin.end();
+        const timer = setTimeout(() => child.kill(), 2000);
+        timer.unref();
+        child.once("exit", () => clearTimeout(timer));
+      });
     }
   }
 }
@@ -514,6 +525,8 @@ async function handle(message: RpcMessage): Promise<void> {
     const sessionId =
       typeof params.sessionId === "string" ? params.sessionId : "";
     sessions.delete(sessionId);
+    for (const close of mcpCleanup.get(sessionId) ?? []) close();
+    mcpCleanup.delete(sessionId);
     log({ sessionId, type: "session/close" });
     respond(message.id, {});
     return;
