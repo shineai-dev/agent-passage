@@ -3,7 +3,7 @@ import { nativeRoot, sessionPlan } from "./adapters/native-storage.js";
 import type { NativeSessionPlan, NativeSessionPreferences } from "./adapters/types.js";
 import { createHash } from "node:crypto";
 import { createDebugHandle, type NativeHistoryReader } from "./debug.js";
-import { createHistoryHandle, nativeIdHash } from "./session/history.js";
+import { createHistoryHandle, nativeIdHash, requireIdle, snapshots } from "./session/history.js";
 import { prepareBinding } from "./session/bindings.js";
 import type { Summarizer } from "./session/compaction.js";
 import { SessionTools, type AccessPolicy, type OperationPolicy } from "./session/runtime-tools.js";
@@ -38,6 +38,7 @@ import {
   type SessionKey,
   type SessionState,
   type SessionStore,
+  type StorageStats,
 } from "./store/types.js";
 
 export interface AgentPassageOptions {
@@ -87,7 +88,15 @@ export interface AgentSession extends PublicHistory {
   close(): Promise<void>;
 }
 
+export interface DeleteSessionResult {
+  deleted: boolean;
+  native: Array<{connectionId:string; status:"deleted" | "unsupported" | "unavailable" | "denied" | "failed"}>;
+}
+
 export interface AgentPassage {
+  deleteSession(id: string, options?: {deleteNative?: boolean}): Promise<DeleteSessionResult>;
+  getStorageStats(): Promise<StorageStats>;
+  vacuum(): Promise<void>;
   getNativeSessionPlan(connection: string): NativeSessionPlan;
   registerAgent(adapter: AgentAdapter): this;
   inspectConnection(): Promise<AgentDetection[]>;
@@ -557,7 +566,10 @@ class AgentPassageSdk implements AgentPassage {
   private readonly connectionConfigs = new Map<string, AgentConnectionConfig>();
   private readonly leases = new Map<string, ConnectionLease>();
   private readonly sessions = new Set<SessionHandle>();
-  private readonly pendingOpens = new Set<Promise<unknown>>();
+  private readonly pendingOperations = new Set<Promise<unknown>>();
+  private readonly openingIds = new Map<string, number>();
+  private readonly deleting = new Set<string>();
+  private vacuuming = false;
   private readonly projectId: string;
   private readonly store: SessionStore;
   private readonly ownedStore?: SqliteSessionStore;
@@ -714,8 +726,86 @@ class AgentPassageSdk implements AgentPassage {
     return plan.mode === "shared" ? config : {...config, nativeSessions:plan};
   }
 
+  private async maintenance<T>(work: () => Promise<T>): Promise<T> {
+    this.assertOpen();
+    const task = Promise.resolve().then(work);
+    this.pendingOperations.add(task);
+    try { return await task; }
+    finally { this.pendingOperations.delete(task); }
+  }
+
+  async getStorageStats(): Promise<StorageStats> {
+    return this.maintenance(async () => {
+      if (this.store.getStorageStats) return this.store.getStorageStats(this.projectId);
+      const stats = {sessionCount:0, messageCount:0, archiveCount:0};
+      for await (const info of this.store.list(this.projectId)) {
+        const row = await this.store.get(info.key);
+        if (!row) continue;
+        stats.sessionCount++;
+        stats.messageCount += row.state.messages.length;
+        stats.archiveCount += snapshots(row.state).length;
+      }
+      return stats;
+    });
+  }
+
+  async vacuum(): Promise<void> {
+    this.assertOpen();
+    if (!this.store.vacuum) throw Error("Store does not support vacuum.");
+    if (this.sessions.size || this.pendingOperations.size || this.vacuuming)
+      throw Error("Close open sessions and wait for maintenance before vacuum.");
+    this.vacuuming = true;
+    try { await this.maintenance(() => this.store.vacuum!()); }
+    finally { this.vacuuming = false; }
+  }
+
+  async deleteSession(id: string, options: {deleteNative?: boolean} = {}): Promise<DeleteSessionResult> {
+    this.assertOpen();
+    if (this.vacuuming || this.deleting.has(id)) throw Error("Session maintenance in progress.");
+    if (this.openingIds.has(id) || [...this.sessions].some(session=>session.id===id))
+      throw Error("Close all open handles to this session before deleting it.");
+    this.deleting.add(id);
+    try {
+      return await this.maintenance<DeleteSessionResult>(async () => {
+        const key = {projectId:this.projectId,sessionId:id};
+        const row = await this.store.get(key);
+        if (!row) return {deleted:false,native:[]};
+        requireIdle(row.state);
+        // A conflict must never trigger a destructive RPC.
+        await this.store.delete(key,row.revision);
+        this.tools.forgetSession(id);
+        const native: DeleteSessionResult["native"] = [];
+        if (options.deleteNative === true) {
+          for (const binding of row.state.nativeBindings) {
+            const status = await this.deleteNative(key,binding).catch(()=>"failed" as const);
+            native.push({connectionId:binding.id,status});
+          }
+        }
+        return {deleted:true,native};
+      });
+    } finally { this.deleting.delete(id); }
+  }
+
+  private async deleteNative(key: SessionKey, binding: NativeBindingRecord):
+    Promise<DeleteSessionResult["native"][number]["status"]> {
+    const config = this.configuredConnection(binding.id);
+    const adapter = config && this.adapters.get(config.kind);
+    if (!config || !adapter || binding.projectId !== key.projectId || binding.sessionId !== key.sessionId ||
+        binding.identity !== connectionIdentity(config) || typeof binding.nativeId !== "string" || !binding.nativeId)
+      return "unavailable";
+    if (this.getAccess && await this.getAccess({...key,connectionId:binding.id,
+      ...(typeof binding.workspace==="string" && {workspace:binding.workspace})},"read-write") !== "read-write")
+      return "denied";
+    const connection = await adapter.connect(config);
+    try {
+      if (!connection.deleteSession) return "unsupported";
+      return await connection.deleteSession(binding.nativeId);
+    } finally { await connection.close(); }
+  }
+
   async openSession(options: OpenSessionOptions): Promise<AgentSession> {
     this.assertOpen();
+    if (this.vacuuming || this.deleting.has(options.id)) throw Error("Session maintenance in progress.");
 
     const config = this.configuredConnection(options.connection);
     if (!config) {
@@ -732,13 +822,18 @@ class AgentPassageSdk implements AgentPassage {
     const lease = this.acquireConnection(config, adapter);
     lease.sessionCount += 1;
 
+    const id = options.id;
+    this.openingIds.set(id,(this.openingIds.get(id) ?? 0)+1);
     const opening = this.openSessionWithLease(options, config, lease);
-    this.pendingOpens.add(opening);
+    this.pendingOperations.add(opening);
 
     try {
       return await opening;
     } finally {
-      this.pendingOpens.delete(opening);
+      this.pendingOperations.delete(opening);
+      const count = this.openingIds.get(id)! - 1;
+      if (count) this.openingIds.set(id,count);
+      else this.openingIds.delete(id);
     }
   }
 
@@ -947,7 +1042,7 @@ class AgentPassageSdk implements AgentPassage {
     this.closed = true;
     await this.discovery.close();
 
-    await Promise.allSettled([...this.pendingOpens]);
+    await Promise.allSettled([...this.pendingOperations]);
 
     const settled = await Promise.allSettled(
       [...this.sessions].map((session) => session.close()),

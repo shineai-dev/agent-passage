@@ -1282,6 +1282,18 @@ export class CodexAgentConnection implements AgentConnection {
     return sessions;
   }
 
+  async deleteSession(id: string): Promise<"deleted" | "unsupported"> {
+    await this.#initialize();
+    try {
+      await this.request("thread/delete", { threadId: id });
+      return "deleted";
+    } catch (error) {
+      if (error instanceof CodexAdapterError && asRecord(error.details)?.code === -32601)
+        return "unsupported";
+      throw error;
+    }
+  }
+
   async readHistory(id: string): Promise<NativeTranscript> {
     await this.#initialize();
     const response = asRecord(

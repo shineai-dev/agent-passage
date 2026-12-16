@@ -21,7 +21,7 @@
 `--check` 创建本地数据并检查 SQLite，不启动客户端。可将 `PASSAGE_ROOT` 设为绝对路径来覆盖默认目录。`--agents` 启动本机客户端探测，不创建原生对话。示例关闭自动扫描，按需执行检测。
 
 ```sh
-npm install agent-passage@^0.4.0
+npm install agent-passage@^0.5.0
 node service.mjs --check
 node service.mjs --agents
 ```
@@ -114,7 +114,22 @@ node service.mjs codebuddy note-42 req-3 "Suggest a shorter title for that proje
 3. **可靠性。** 同一会话串行发送。响应丢失后，使用相同的输入、连接和请求 ID 重试。写入结果不明时先到外部系统核实。见[请求重试](../README.zh-CN.md#请求重试与副作用)。
 4. **长对话。** 在空闲时从 `session.query()` 选择包含两端的区间。后端不能保证摘要会话只读时，传入现成摘要或自定义摘要函数。见[历史管理](../README.zh-CN.md#历史压缩和回退)。
 
+## 删除业务记录时同步删除会话
+
+校验删除权限，停止接收该会话的新请求，核实未决写入，并关闭各进程中的相关会话句柄。使用与对话时相同的项目和存储调用 SDK。
+
+```js
+const result = await sdk.deleteSession(id)
+const stats = await sdk.getStorageStats()
+```
+
+`deleted: false` 表示会话已不存在。删除会清除历史归档和重试记录，已执行的外部操作不会撤销。如需同时请求原生删除，**首次调用时**使用 `sdk.deleteSession(id, { deleteNative: true })`，逐项检查 `result.native`。原生删除失败不会恢复本地数据。Codex 还可能永久删除子线程。
+
+SDK 不自动清理。SQLite 会复用空闲页。如需缩小文件，请在维护窗口关闭所有会话后再执行 `await sdk.vacuum()`。该操作会重建所有项目共享的整个数据库。详见[存储和空间统计](../README.zh-CN.md#存储)。
+
 ## 接入验收清单
+
+- [ ] 删除专用测试会话，确认记录已不存在且无关会话仍可打开。
 
 - [ ] 运行两项检查，区分本地存储、客户端握手和真实推理。
 - [ ] 重启后能找回 Willow。换用另一个对话 ID，检查历史相互隔离。

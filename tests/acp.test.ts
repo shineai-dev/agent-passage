@@ -106,6 +106,16 @@ const mcpServer: AcpStdioMcpServer = {
 };
 
 describe("acpContract", () => {
+  it.each([false,true])("checks delete capability before requesting session/delete (%s)", async enabled=>{
+    const log = join(await temporaryWorkspace(),"delete.log");
+    const base = fixtureCommand(log);
+    const adapter = createAcpAdapter({kind:"fixture",command:{...base,args:[...base.args,...(enabled?["--allow-delete"]:[])]}});
+    const connection = await adapter.connect({id:"test",kind:"fixture"});
+    try {
+      expect(await connection.deleteSession!("native")).toBe(enabled?"deleted":"unsupported");
+      expect((await readLog(log)).filter(e=>e.type==="delete")).toEqual(enabled?[{type:"delete",sessionId:"native"}]:[]);
+    } finally {await connection.close();}
+  });
   it("registers as a fifth adapter and preserves text plus tool status on one session", async () => {
     const directory = await temporaryWorkspace();
     const logFile = join(directory, "events.log");

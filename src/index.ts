@@ -14,6 +14,7 @@ export {
 export type {
   AgentPassage,
   AgentPassageOptions,
+  DeleteSessionResult,
   AgentSession,
   OpenSessionOptions,
   SendOptions,
@@ -65,6 +66,7 @@ export type {
   SessionRole,
   SessionState,
   SessionStore,
+  StorageStats,
   StoredSession,
   ToolExecutionRecord,
 } from "./store/types.js";

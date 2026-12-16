@@ -654,6 +654,23 @@ class AcpConnection implements AgentConnection {
     }
   }
 
+  async deleteSession(id: string): Promise<"deleted" | "unsupported"> {
+    this.assertOpen();
+    const { initialization, process } = await this.openInitializedProcess();
+    try {
+      const capabilities = record(initialization.agentCapabilities.sessionCapabilities);
+      if (!hasObjectCapability(capabilities, "delete")) return "unsupported";
+      await process.request("session/delete", { sessionId: id }, { timeoutMs: this.requestTimeoutMs });
+      return "deleted";
+    } catch (error) {
+      if (error instanceof JsonRpcError && error.code === -32002) return "deleted";
+      if (error instanceof JsonRpcError && error.code === -32601) return "unsupported";
+      throw error;
+    } finally {
+      await this.retireProcess(process);
+    }
+  }
+
   async listSessions(): Promise<NativeSessionInfo[]> {
     this.assertOpen();
     const { initialization, process } = await this.openInitializedProcess();

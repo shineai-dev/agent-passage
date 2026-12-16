@@ -29,7 +29,7 @@ Each agent keeps its own tools. To add an application function such as `lookupOr
 
 ## Quick start
 
-Version 0.4.0 probes local clients in the background by default. This example disables automatic checks to launch only the selected connection.
+Version 0.5.0 probes local clients in the background by default. This example disables automatic checks to launch only the selected connection.
 
 Install the package in a Node.js **22.19+** project that uses ESM (`.mjs` or `"type": "module"`).
 
@@ -89,7 +89,7 @@ Your app reopens `demo` and supplies only the follow-up question. The SDK may fo
 
 ## Installation notes
 
-This guide covers the 0.4.0 API. Check your installed version with `npm ls agent-passage`. The package uses the Node.js filesystem, child processes, and `node:sqlite`. Run it in a server, CLI, or desktop main process. Browser applications should call their own backend.
+This guide covers the 0.5.0 API. Check your installed version with `npm ls agent-passage`. The package uses the Node.js filesystem, child processes, and `node:sqlite`. Run it in a server, CLI, or desktop main process. Browser applications should call their own backend.
 
 Import only from `"agent-passage"`. If you bundle your app, keep the SDK external so a child process can load `dist/mcp/stdio.js` from disk.
 
@@ -574,6 +574,23 @@ const operations = {
 `key` receives the tool name, JSON input, and `{ projectId, sessionId, requestId }`. Require a valid business ID in the input schema. Reusing a key for the same tool with different input raises a conflict. Return the confirmed JSON result from `lookup`. Return `undefined` if the outcome is still uncertain. A `null` result is valid. When lookup is configured, the SDK also attempts reconciliation before sending a new turn. Exactly-once execution of external operations requires cooperation from the application’s system of record.
 
 ## Storage
+
+### Delete one conversation and reclaim space
+
+Close all handles for that conversation, including in other workers. Resolve pending turns and tool writes first. There is no automatic expiry or bulk cleanup.
+
+```ts
+await session.close()
+const result = await sdk.deleteSession(session.id)
+const stats = await sdk.getStorageStats()
+// During a maintenance window, after closing all sessions on this SDK
+await sdk.vacuum()
+```
+
+- Deletion affects the current project only. It removes messages, archives, receipts, bindings, tool records and retry evidence. Reusing the ID starts fresh. A missing session returns `{ deleted: false, native: [] }`. A revision conflict aborts before native deletion.
+- Native data stays by default. To also request deletion of current bindings, use `sdk.deleteSession(id, { deleteNative: true })` **instead of** the local-only call. Local deletion commits first. Check each `native` entry for `connectionId` and `status` (`deleted`, `unsupported`, `unavailable`, `denied` or `failed`). Native failures cannot roll back the local deletion. Retired bindings are excluded. [ACP](https://agentclientprotocol.com/protocol/v1/session-delete) permits soft deletion. [Codex](https://learn.chatgpt.com/docs/app-server) can permanently delete descendant threads too. No client files are edited directly.
+- `sessionCount`, `messageCount` (effective messages) and `archiveCount` (history versions) cover this project. SQLite also reports logical `databaseBytes` and estimated `reclaimableBytes` from free pages across **all projects** in the database, excluding WAL and client data.
+- SQLite reuses free pages. Manual `vacuum()` rebuilds the entire database and checkpoints the WAL. It blocks, needs temporary disk space and can fail if other processes are busy. Custom stores may implement `getStorageStats(projectId)` and `vacuum()`. Otherwise the SDK counts via list/get, omits byte metrics and rejects vacuum.
 
 - Set `store: "data/interview.sqlite"` to use the built-in SQLite store. Relative paths resolve against the working directory at SDK initialization, independently of the session’s `workspace`. Ensure the parent directory exists and is writable. Protect the database as application data because it may contain original messages, tool inputs and outputs, and archives.
 - Use `store: new MemorySessionStore()` for tests. The SDK treats the string `":memory:"` as a file path.

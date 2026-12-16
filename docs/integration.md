@@ -21,7 +21,7 @@ Save the JavaScript as `service.mjs`. The CLI drives one request per process so 
 `--check` creates local data and checks SQLite without starting a client. Set `PASSAGE_ROOT` to an absolute path to override the default. `--agents` starts local client probes without creating native conversations. The example disables automatic scanning so each mode does only the work requested.
 
 ```sh
-npm install agent-passage@^0.4.0
+npm install agent-passage@^0.5.0
 node service.mjs --check
 node service.mjs --agents
 ```
@@ -114,7 +114,22 @@ The example writes streaming previews to stderr and the final answer to stdout. 
 3. **Reliability.** Serialize turns per session. Retry the exact same input, connection and request ID after a lost response. For an uncertain write, verify the external result before retrying. See [reconciliation](../README.md#request-retries-and-side-effects).
 4. **Long conversations.** When idle, select inclusive endpoints from `session.query()`. Supply a summary or summarizer if the backend cannot enforce a read-only summary session. See [history controls](../README.md#history-compaction-and-rollback).
 
+## Delete a conversation when its business record is removed
+
+Authorize the deletion and stop accepting new turns for that conversation. Resolve outstanding writes and close its handles in every worker. Call the SDK with the same project and store used for chat.
+
+```js
+const result = await sdk.deleteSession(id)
+const stats = await sdk.getStorageStats()
+```
+
+Treat `deleted: false` as already absent. Deleting a session removes archived versions and retry evidence. It does not undo external actions. If native deletion is required, use `sdk.deleteSession(id, { deleteNative: true })` **on the first call** and check each entry in `result.native`. Native failures leave the local deletion in place. Codex may permanently delete child threads too.
+
+There is no automatic cleanup. SQLite reuses free pages. Reserve `await sdk.vacuum()` for a maintenance window with all sessions closed. It rebuilds the entire database across projects. See [storage and space accounting](../README.md#storage).
+
 ## Acceptance checklist
+
+- [ ] Delete a disposable session, verify its absence and confirm an unrelated session still opens.
 
 - [ ] Run both checks. Distinguish local storage, client handshake and real inference.
 - [ ] Restart and recover Willow. A different conversation ID should have separate history.

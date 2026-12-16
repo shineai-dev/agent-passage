@@ -225,6 +225,15 @@ try {
 }
 assert.ok(disposed > 0);
 assert.equal(disconnected, 2);
+const admin = createAgentPassage({directory:".agents",autoDetect:false,projectId:"maintenance",store:"state.sqlite"});
+try {
+  const temp = await admin.openSession({id:"one",connection:"codex"});
+  await temp.close();
+  assert.equal((await admin.getStorageStats()).sessionCount,1);
+  assert.equal((await admin.deleteSession("one")).deleted,true);
+  await admin.vacuum();
+  assert.equal((await admin.getStorageStats()).sessionCount,0);
+} finally { await admin.close(); }
 const store = new SqliteSessionStore("state.sqlite");
 try {
   const saved = await store.get({ projectId: "consumer", sessionId: "one" });

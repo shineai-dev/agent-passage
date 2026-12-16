@@ -2,6 +2,11 @@
 
 版本号与 `package.json` 对应。公开版本见 [npm](https://www.npmjs.com/package/agent-passage?activeTab=versions)。
 
+## 0.5.0
+
+- Added explicit session deletion, project storage statistics and manual SQLite compaction. Native deletion is opt-in and reports each binding separately. Codex may delete child threads. No automatic cleanup runs.
+- 新增主动删除会话、项目存储统计和手动回收 SQLite 空间。原生删除需要显式开启，按绑定分别返回结果。Codex 可能连带删除子线程。没有自动清理。
+
 ## 0.4.0
 
 - Discover local agents, subscribe to detection events, and query connection or session model catalogs. Use the exported kind constants to identify adapters. Startup checks can launch local clients. Set `autoDetect: false` to opt out.

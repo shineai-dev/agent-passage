@@ -12,6 +12,7 @@ import {
   type SessionState,
   type SessionStore,
   type StoredSession,
+  type StorageStats,
 } from "./types.js";
 
 interface SessionRow {
@@ -220,6 +221,31 @@ export class SqliteSessionStore implements SessionStore {
         expectedRevision,
       );
     }
+  }
+
+  async getStorageStats(projectId: string): Promise<StorageStats> {
+    this.assertOpen();
+    const row = this.database.prepare(`
+      SELECT count(*) AS sessions,
+        coalesce(sum(json_array_length(state_json, '$.messages')), 0) AS messages,
+        coalesce(sum(json_array_length(state_json, '$.metadata.historyArchive')), 0) AS archives,
+        (SELECT page_count FROM pragma_page_count) AS pages,
+        (SELECT page_size FROM pragma_page_size) AS size,
+        (SELECT freelist_count FROM pragma_freelist_count) AS free
+      FROM agent_passage_sessions WHERE project_id = ?
+    `).get(projectId)!;
+    return {
+      sessionCount: Number(row.sessions), messageCount: Number(row.messages),
+      archiveCount: Number(row.archives), databaseBytes: Number(row.pages) * Number(row.size),
+      reclaimableBytes: Number(row.free) * Number(row.size),
+    };
+  }
+
+  async vacuum(): Promise<void> {
+    this.assertOpen();
+    this.database.exec("VACUUM");
+    const checkpoint = this.database.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get();
+    if (checkpoint?.busy) throw Error("VACUUM completed but WAL checkpoint is busy.");
   }
 
   close(): void {

@@ -163,6 +163,15 @@ describe("codexThreadContract", () => {
     }
   });
 
+  it("deletes the specified thread through app-server",async()=>{
+    const {config,logFile}=await fixtureContext();
+    const connection=await createCodexAdapter().connect({id:"local",kind:"codex",...config});
+    try {
+      expect(await connection.deleteSession!("thread-demo")).toBe("deleted");
+      expect(await readLog(logFile)).toContainEqual(expect.objectContaining({type:"delete",threadId:"thread-demo"}));
+    } finally {await connection.close();}
+  });
+
   it("lists every cached model page once, deduplicates IDs and preserves inspect", async () => {
     const { config, logFile } = await fixtureContext({
       modelPages: [

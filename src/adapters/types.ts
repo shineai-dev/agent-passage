@@ -179,6 +179,7 @@ export interface NativeSession {
 }
 
 export interface AgentConnection {
+  deleteSession?(id: string): Promise<"deleted" | "unsupported">;
   listModels?(): Promise<import("../discovery.js").ModelCatalog>;
   inspect(): Promise<AgentCapabilities>;
   open(options: NativeSessionOptions): Promise<NativeSession>;

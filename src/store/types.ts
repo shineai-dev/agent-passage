@@ -92,7 +92,18 @@ export interface SessionChanges {
   readonly metadata?: JsonObject;
 }
 
+export interface StorageStats {
+  sessionCount: number;
+  messageCount: number;
+  archiveCount: number;
+  /** Whole database, including other projects. Excludes WAL and sidecars. */
+  databaseBytes?: number;
+  reclaimableBytes?: number;
+}
+
 export interface SessionStore {
+  getStorageStats?(projectId: string): Promise<StorageStats>;
+  vacuum?(): Promise<void>;
   create(key: SessionKey, initial: SessionState): Promise<StoredSession>;
   get(key: SessionKey): Promise<StoredSession | undefined>;
   list(projectId: string): AsyncIterable<SessionInfo>;

@@ -29,7 +29,7 @@ AgentPassage
 
 ## 快速开始
 
-0.4.0 默认在后台启动本机客户端探测。若只想运行所选连接，请像下面这样关闭自动检测。
+0.5.0 默认在后台启动本机客户端探测。若只想运行所选连接，请像下面这样关闭自动检测。
 
 需要 Node.js 22.19 或更高版本，使用 ESM（`.mjs` 或项目配置 `"type": "module"`）。本包依赖 Node 文件系统、子进程和 `node:sqlite`，放在服务端、CLI 或桌面应用主进程使用。前端通过自己的服务调用。没有额外的常驻 HTTP 服务。
 
@@ -89,7 +89,7 @@ node chat.mjs codex "刚才那份方案最大的风险是什么？"
 
 ## 安装说明
 
-本页介绍 0.4.0 的接口。请用 `npm ls agent-passage` 确认版本。使用本地安装包时可执行 `npm install ./agent-passage-0.4.0.tgz`。
+本页介绍 0.5.0 的接口。请用 `npm ls agent-passage` 确认版本。使用本地安装包时可执行 `npm install ./agent-passage-0.5.0.tgz`。
 
 **从源码构建**时，在 SDK 仓库根目录运行下列 PowerShell 命令。继续在同一窗口切换到应用目录执行 `npm install "$packagePath"`。安装包包含运行代码、声明文件、stdio 桥和文档。
 
@@ -574,6 +574,23 @@ const operations = {
 `key` 接收工具名、JSON 输入和 `{ projectId, sessionId, requestId }`。请用 schema 强制要求有效的业务 ID。相同工具及键却传不同输入会报冲突。`lookup` 返回已确认的 JSON 结果，`undefined` 表示仍不确定，`null` 是有效结果。配置回查后，新一轮发送前也会尝试核实。SDK 无法替业务系统保证外部操作恰好执行一次。
 
 ## 存储
+
+### 主动删除单个会话和回收空间
+
+先关闭目标会话的所有句柄，包括其他进程中的句柄。先核实未确认的轮次和工具写入。没有自动过期或批量清理。
+
+```ts
+await session.close()
+const result = await sdk.deleteSession(session.id)
+const stats = await sdk.getStorageStats()
+// 仅在维护窗口内，关闭当前 SDK 的所有会话后执行
+await sdk.vacuum()
+```
+
+- 删除只影响当前项目下的指定会话，包括消息、归档、回执、绑定、工具记录和重试凭据。再次使用同一 ID 会从空会话开始。会话不存在时返回 `{ deleted: false, native: [] }`。版本冲突时终止操作，不触发原生删除。
+- 默认保留原生数据。如需同时请求删除当前绑定，直接调用 `sdk.deleteSession(id, { deleteNative: true })`，不要先执行本地删除。本地删除先提交，再查看 `native` 中各项的 `connectionId` 和 `status`（`deleted`、`unsupported`、`unavailable`、`denied` 或 `failed`）。原生失败不会回滚本地删除。已淘汰的绑定不参与。[ACP](https://agentclientprotocol.com/protocol/v1/session-delete) 允许软删除，[Codex](https://learn.chatgpt.com/docs/app-server) 可能永久删除关联子线程。SDK 不直接操作客户端会话文件。
+- `sessionCount`、`messageCount`（有效消息数）和 `archiveCount`（历史归档版本数）统计当前项目。SQLite 另返回整个数据库**所有项目**的逻辑大小 `databaseBytes` 和按空闲页估算的可回收字节 `reclaimableBytes`，不含 WAL 和客户端数据。
+- SQLite 会复用空闲页。手动调用 `vacuum()` 会重建整个数据库并执行 WAL 检查点。操作会阻塞并需要临时磁盘空间，其他进程占用数据库时可能失败。自定义存储可选实现 `getStorageStats(projectId)` 和 `vacuum()`。未实现时 SDK 通过 list/get 统计数量，省略字节指标，拒绝回收操作。
 
 - `store: "data/interview.sqlite"` 使用内置 SQLite。相对路径按 SDK 初始化时的工作目录解析，与会话 `workspace` 无关。确保父目录已存在且可写。数据库可能含原始消息、工具输入输出和归档，应按业务数据保护。
 - `store: new MemorySessionStore()` 适合测试。不要用字符串 `":memory:"` 代替，它在 SDK 中按文件路径处理。

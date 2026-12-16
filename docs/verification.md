@@ -1,5 +1,11 @@
 # AgentPassage 验证记录
 
+## 2026-12-16 · 0.5.0 会话删除与存储维护
+
+临时 SQLite 数据库写入 4 MiB 合成数据后，主动删除会话，逻辑大小为 4,214,784 字节，其中空闲页为 4,198,400 字节。执行 `vacuum()` 后文件大小为 16,384 字节。实际回收量取决于数据库内容和页布局。
+
+`tests/maintenance.test.ts` 覆盖项目隔离、归档统计、未决写入、版本冲突和删除后复用 ID。ACP 和 Codex 删除只用协议替身验证，没有删除真实客户端的会话。
+
 ## 2026-12-15 · 连接发现和模型目录
 
 Windows 本机使用编译产物、临时目录及内存 Store 运行无参 `inspectConnection()` 和默认 `listModels(id)`。Codex、CodeBuddy、DeepSeek Harness 和 agy 均完成初始化。Codex 返回 11 个目录项，其余三个 ACP 适配器在没有活跃会话时返回 `session-required`。所有认证状态为 `unknown`。没有请求创建会话、发送模型提示词或验证账号推理权限。版本字段来自协议握手，可能与已安装 CLI 的发行版本不同。

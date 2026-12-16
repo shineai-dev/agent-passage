@@ -465,6 +465,7 @@ async function handle(message: RpcMessage): Promise<void> {
         mcpCapabilities: { http: false, sse: false },
         promptCapabilities: {},
         sessionCapabilities: {
+          ...(process.argv.includes("--allow-delete") ? {delete:{}} : {}),
           close: {},
           list: {},
           resume: {},
@@ -519,6 +520,11 @@ async function handle(message: RpcMessage): Promise<void> {
       session.pendingPromptId = undefined;
       respond(promptId, { stopReason: "cancelled" });
     }
+    return;
+  }
+  if (message.method === "session/delete") {
+    log({type:"delete",sessionId:params.sessionId});
+    respond(message.id,{});
     return;
   }
   if (message.method === "session/close") {

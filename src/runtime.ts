@@ -67,6 +67,10 @@ export class RuntimeTools {
     this.commit(this.stage(id, tools));
   }
 
+  forgetSession(id: string) {
+    this.sessions.delete(id);
+  }
+
   sessionToolNames(id: string) {
     const registered = this.sessions.get(id);
     return {builtin:(registered?.builtin ?? []).map(t=>t.name).sort(),

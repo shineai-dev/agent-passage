@@ -619,6 +619,10 @@ async function handleRequest(message: JsonRpcRequest): Promise<void> {
       });
       return;
 
+    case "thread/delete":
+      await logEvent({type:"delete",threadId:params.threadId});
+      respond(requestId,{});
+      return;
     case "thread/read": {
       const threadId = String(params.threadId);
       const thread = state.threads[threadId];
